@@ -5,12 +5,16 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.AquaDeskDatabase
 import com.example.data.MeetRepository
-import com.example.data.SampleMeetData
 import com.example.engine.*
 import com.example.model.*
+import com.example.ui.i18n.AppLanguage
+import com.example.ui.i18n.LanguagePrefs
 import com.example.util.TimeFormatters
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import java.util.UUID
 
 enum class AppSection(val route: String, val label: String) {
@@ -24,7 +28,7 @@ enum class AppSection(val route: String, val label: String) {
 data class MeetUiState(
     val isLoading: Boolean = true,
     val allMeets: List<MeetWorkspace> = emptyList(),
-    val workspace: MeetWorkspace = SampleMeetData.createSampleWorkspace(),
+    val workspace: MeetWorkspace = MeetWorkspace.empty(),
     val selectedSessionId: String? = null,
     val selectedEventId: String? = null,
     val selectedRoundType: FinalRoundType? = null,
@@ -34,6 +38,9 @@ data class MeetUiState(
     val appUpdateStatus: AppUpdateStatus = AppUpdateStatus.Idle,
     val snackbarMessage: String? = null
 ) {
+    val hasActiveMeet: Boolean
+        get() = allMeets.isNotEmpty() && workspace.meet.id.isNotBlank()
+
     val selectedEvent: SwimEvent?
         get() = workspace.events.find { it.id == selectedEventId } ?: workspace.events.firstOrNull()
 }
@@ -49,7 +56,6 @@ class MeetViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         viewModelScope.launch {
-            repository.ensureSeeded()
             repository.allMeets.collect { meets ->
                 if (meets.isNotEmpty()) {
                     _uiState.update { current ->
@@ -71,25 +77,51 @@ class MeetViewModel(application: Application) : AndroidViewModel(application) {
                             highPoints = highPts
                         )
                     }
+                } else {
+                    _uiState.update { current ->
+                        current.copy(
+                            isLoading = false,
+                            allMeets = emptyList(),
+                            workspace = MeetWorkspace.empty(),
+                            selectedSessionId = null,
+                            selectedEventId = null,
+                            selectedRoundType = null,
+                            selectedHeatId = null,
+                            clubStandings = emptyList(),
+                            highPoints = emptyList()
+                        )
+                    }
                 }
             }
         }
         checkForAppUpdates(silent = true)
     }
 
+    private fun msg(ar: String, en: String): String =
+        if (LanguagePrefs.load(getApplication()) == AppLanguage.ARABIC) ar else en
+
     fun checkForAppUpdates(silent: Boolean = false) {
         viewModelScope.launch {
             _uiState.update { it.copy(appUpdateStatus = AppUpdateStatus.Checking) }
             val result = AppUpdateChecker.checkLatestRelease()
             _uiState.update { state ->
-                val msg = when {
+                val msgText = when {
                     silent -> state.snackbarMessage
-                    result is AppUpdateStatus.UpdateAvailable -> "Update ${result.latestRelease.tagName} available on GitHub"
-                    result is AppUpdateStatus.UpToDate -> "Lap Flow is up to date (v${result.currentVersion})"
-                    result is AppUpdateStatus.Error -> "Update check failed: ${result.message}"
+                    result is AppUpdateStatus.UpdateAvailable -> msg(
+                        "يتوفر تحديث جديد (${result.latestRelease.tagName}) على GitHub",
+                        "Update ${result.latestRelease.tagName} available on GitHub"
+                    )
+                    result is AppUpdateStatus.UpToDate -> msg(
+                        "التطبيق محدّث بالفعل (v${result.currentVersion})",
+                        "Lap Flow is up to date (v${result.currentVersion})"
+                    )
+                    result is AppUpdateStatus.Error -> msg(
+                        "فشل فحص التحديثات: ${result.message}",
+                        "Update check failed: ${result.message}"
+                    )
                     else -> state.snackbarMessage
                 }
-                state.copy(appUpdateStatus = result, snackbarMessage = msg)
+                state.copy(appUpdateStatus = result, snackbarMessage = msgText)
             }
         }
     }
@@ -138,7 +170,12 @@ class MeetViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun updateWorkspace(message: String? = null, transform: (MeetWorkspace) -> MeetWorkspace) {
-        val next = transform(_uiState.value.workspace)
+        val currentWs = _uiState.value.workspace
+        if (currentWs.meet.id.isBlank()) {
+            showMessage(msg("أنشئ بطولة أولاً قبل إضافة البيانات", "Create a meet first before adding data"))
+            return
+        }
+        val next = transform(currentWs)
         val (standings, highPts) = ScoringEngine.computeStandings(next)
         _uiState.update { state ->
             val currentEv = next.events.find { it.id == state.selectedEventId } ?: next.events.firstOrNull()
@@ -171,7 +208,7 @@ class MeetViewModel(application: Application) : AndroidViewModel(application) {
         laneCount: Int,
         seedingStrategy: SeedingStrategy
     ) {
-        updateWorkspace("Meet settings saved") { ws ->
+        updateWorkspace(msg("تم حفظ إعدادات البطولة", "Meet settings saved")) { ws ->
             ws.copy(
                 meet = ws.meet.copy(
                     name = name.ifBlank { ws.meet.name },
@@ -196,45 +233,52 @@ class MeetViewModel(application: Application) : AndroidViewModel(application) {
         laneCount: Int,
         ruleset: MeetRuleset
     ) {
+        val todayIso = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+        val yearStr = todayIso.take(4)
         val id = "meet_${UUID.randomUUID().toString().take(8)}"
         val newMeet = Meet(
             id = id,
-            name = name.ifBlank { "New Swimming Meet" },
-            venue = venue.ifBlank { "Main Aquatic Complex" },
-            city = city.ifBlank { "Metro" },
-            startDateIso = "2026-12-10",
-            endDateIso = "2026-12-11",
-            ageCutoffDateIso = "2026-12-31",
+            name = name.trim().ifBlank { msg("بطولة سباحة جديدة", "New Swimming Meet") },
+            venue = venue.trim(),
+            city = city.trim(),
+            startDateIso = todayIso,
+            endDateIso = todayIso,
+            ageCutoffDateIso = "$yearStr-12-31",
             course = course,
             ruleset = ruleset,
             laneCount = laneCount.coerceIn(4, 10)
         )
         val ws = MeetWorkspace(
             meet = newMeet,
-            sessions = listOf(Session("sess_1", 1, "Session 1 — Finals", "2026-12-10", "08:00", "09:00")),
+            sessions = listOf(
+                Session("sess_1", 1, msg("الجلسة 1", "Session 1"), todayIso, "08:00", "09:00")
+            ),
             events = emptyList(),
-            clubs = _uiState.value.workspace.clubs,
+            clubs = emptyList(),
             swimmers = emptyList(),
             entries = emptyList(),
-            records = _uiState.value.workspace.records,
+            records = emptyList(),
             scoringConfig = ScoringConfig(),
-            lastTimingFeedLog = listOf("Meet created: ${newMeet.name}")
+            lastTimingFeedLog = emptyList()
         )
         viewModelScope.launch {
             repository.saveWorkspace(ws)
             _uiState.update {
                 it.copy(
                     workspace = ws,
+                    selectedSessionId = null,
                     selectedEventId = null,
                     selectedHeatId = null,
-                    snackbarMessage = "Created meet: ${newMeet.name}"
+                    clubStandings = emptyList(),
+                    highPoints = emptyList(),
+                    snackbarMessage = msg("تم إنشاء البطولة: ${newMeet.name}", "Created meet: ${newMeet.name}")
                 )
             }
         }
     }
 
     fun addSession(name: String, dateIso: String, warmUp: String, start: String) {
-        updateWorkspace("Added session: $name") { ws ->
+        updateWorkspace(msg("تمت إضافة الجلسة: $name", "Added session: $name")) { ws ->
             val nextNum = (ws.sessions.maxOfOrNull { it.sessionNumber } ?: 0) + 1
             val s = Session("sess_${UUID.randomUUID().toString().take(6)}", nextNum, name, dateIso, warmUp, start)
             ws.copy(sessions = ws.sessions + s)
@@ -252,7 +296,7 @@ class MeetViewModel(application: Application) : AndroidViewModel(application) {
         finalCount: Int
     ) {
         val evId = "ev_${UUID.randomUUID().toString().take(6)}"
-        updateWorkspace("Added Event") { ws ->
+        updateWorkspace(msg("تمت إضافة السباق", "Added Event")) { ws ->
             val nextNum = (ws.events.maxOfOrNull { it.eventNumber } ?: 0) + 1
             val ev = SwimEvent(
                 id = evId,
@@ -276,7 +320,7 @@ class MeetViewModel(application: Application) : AndroidViewModel(application) {
     fun addClub(code: String, name: String, region: String, country: String) {
         val cleanCode = code.trim().uppercase().take(6)
         if (cleanCode.isBlank() || name.isBlank()) return
-        updateWorkspace("Club $cleanCode added") { ws ->
+        updateWorkspace(msg("تمت إضافة النادي $cleanCode", "Club $cleanCode added")) { ws ->
             val club = Club("club_${UUID.randomUUID().toString().take(6)}", cleanCode, name.trim(), region.trim(), country.trim().uppercase().ifBlank { "INT" })
             ws.copy(clubs = ws.clubs + club)
         }
@@ -291,15 +335,15 @@ class MeetViewModel(application: Application) : AndroidViewModel(application) {
         licenseId: String
     ) {
         if (firstName.isBlank() || lastName.isBlank()) return
-        updateWorkspace("Swimmer $firstName $lastName registered") { ws ->
+        updateWorkspace(msg("تم تسجيل السباح $firstName $lastName", "Swimmer $firstName $lastName registered")) { ws ->
             val swimmer = Swimmer(
                 id = "sw_${UUID.randomUUID().toString().take(6)}",
                 clubId = clubId,
                 firstName = firstName.trim(),
                 lastName = lastName.trim(),
-                birthDateIso = birthDateIso.trim().ifBlank { "2010-01-01" },
+                birthDateIso = birthDateIso.trim(),
                 gender = gender,
-                licenseId = licenseId.trim().ifBlank { "ID-${(10000..99999).random()}" }
+                licenseId = licenseId.trim()
             )
             ws.copy(swimmers = ws.swimmers + swimmer)
         }
@@ -313,7 +357,7 @@ class MeetViewModel(application: Application) : AndroidViewModel(application) {
         isTimeTrial: Boolean
     ) {
         val parsedMs = TimeFormatters.parseSwimTimeMs(entryTimeRaw)
-        updateWorkspace("Entry added") { ws ->
+        updateWorkspace(msg("تمت إضافة المشاركة", "Entry added")) { ws ->
             val swimmer = ws.swimmers.find { it.id == swimmerId } ?: return@updateWorkspace ws
             val entry = SwimEntry(
                 id = "ent_${UUID.randomUUID().toString().take(6)}",
@@ -337,7 +381,7 @@ class MeetViewModel(application: Application) : AndroidViewModel(application) {
         isExhibition: Boolean
     ) {
         val parsedMs = TimeFormatters.parseSwimTimeMs(entryTimeRaw)
-        updateWorkspace("Relay entry added") { ws ->
+        updateWorkspace(msg("تمت إضافة فريق التتابع", "Relay entry added")) { ws ->
             val entry = SwimEntry(
                 id = "rel_${UUID.randomUUID().toString().take(6)}",
                 eventId = eventId,
@@ -352,7 +396,7 @@ class MeetViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun updateRelayLineup(entryId: String, legSwimmerIds: List<String>) {
-        updateWorkspace("Relay lineup updated") { ws ->
+        updateWorkspace(msg("تم تحديث تشكيلة التتابع", "Relay lineup updated")) { ws ->
             ws.copy(
                 entries = ws.entries.map { e ->
                     if (e.id == entryId) e.copy(relayLegSwimmerIds = legSwimmerIds) else e
@@ -368,7 +412,7 @@ class MeetViewModel(application: Application) : AndroidViewModel(application) {
         isTimeTrial: Boolean
     ) {
         val parsedMs = TimeFormatters.parseSwimTimeMs(seedTimeRaw)
-        updateWorkspace("Entry updated") { ws ->
+        updateWorkspace(msg("تم تحديث المشاركة", "Entry updated")) { ws ->
             ws.copy(
                 entries = ws.entries.map { e ->
                     if (e.id == entryId) {
@@ -385,7 +429,7 @@ class MeetViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setEntryStatus(entryId: String, status: EntryStatus, dqCode: String? = null, dqReason: String? = null) {
-        updateWorkspace("Entry marked ${status.shortCode}") { ws ->
+        updateWorkspace(msg("تم تحديث حالة المشاركة (${status.shortCode})", "Entry marked ${status.shortCode}")) { ws ->
             val updatedEntries = ws.entries.map { e ->
                 if (e.id == entryId) e.copy(status = status, dqCode = dqCode, dqReason = dqReason) else e
             }
@@ -409,7 +453,7 @@ class MeetViewModel(application: Application) : AndroidViewModel(application) {
     // --- Seeding & Lane Assignment ---
 
     fun seedEvent(eventId: String, strategyOverride: SeedingStrategy? = null) {
-        updateWorkspace("Heats seeded & Start List generated") { ws ->
+        updateWorkspace(msg("تم تصنيف التصفيات وتوليد قائمة البدء", "Heats seeded & Start List generated")) { ws ->
             val strategy = strategyOverride ?: ws.meet.seedingStrategy
             val updatedEvents = ws.events.map { ev ->
                 if (ev.id == eventId) {
@@ -421,7 +465,7 @@ class MeetViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun swapLanes(eventId: String, heatIdA: String, laneA: Int, heatIdB: String, laneB: Int) {
-        updateWorkspace("Swapped Lane $laneA & Lane $laneB") { ws ->
+        updateWorkspace(msg("تم تبديل الحارة $laneA والحارة $laneB", "Swapped Lane $laneA & Lane $laneB")) { ws ->
             ws.copy(
                 events = ws.events.map { ev ->
                     if (ev.id == eventId) SeedingEngine.swapLanes(ev, heatIdA, laneA, heatIdB, laneB) else ev
@@ -431,7 +475,7 @@ class MeetViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun generateFinalsFromPrelims(eventId: String) {
-        updateWorkspace("A/B/C Finals generated from Prelims") { ws ->
+        updateWorkspace(msg("تم توليد النهائيات A/B/C من التصفيات", "A/B/C Finals generated from Prelims")) { ws ->
             val entriesById = ws.entries.associateBy { it.id }
             ws.copy(
                 events = ws.events.map { ev ->
@@ -459,7 +503,7 @@ class MeetViewModel(application: Application) : AndroidViewModel(application) {
             .mapNotNull { TimeFormatters.parseSwimTimeMs(it.trim()) }
         val reactionMs = reactionRaw.trim().toDoubleOrNull()?.let { Math.round(it * 1000.0) }
 
-        updateWorkspace("Saved Lane $laneNumber result") { ws ->
+        updateWorkspace(msg("تم حفظ نتيجة الحارة $laneNumber", "Saved Lane $laneNumber result")) { ws ->
             val entriesById = ws.entries.associateBy { it.id }
             val targetHeat = ws.events.find { it.id == eventId }?.heats?.find { it.id == heatId }
             val roundType = targetHeat?.roundType ?: FinalRoundType.TIMED_FINAL
@@ -511,17 +555,20 @@ class MeetViewModel(application: Application) : AndroidViewModel(application) {
     fun applyTimingPayload(payload: String) {
         val parsed = ResultsAndTimingEngine.parseTimingPayload(payload)
         parsed.onFailure { err ->
-            showMessage("Timing feed error: ${err.message}")
+            showMessage(msg("خطأ في حزمة التوقيت: ${err.message}", "Timing feed error: ${err.message}"))
             return
         }
 
         val feeds = parsed.getOrThrow()
         if (feeds.isEmpty()) {
-            showMessage("No valid timing rows parsed")
+            showMessage(msg("لم يتم العثور على صفوف توقيت صالحة", "No valid timing rows parsed"))
             return
         }
 
-        updateWorkspace("Applied ${feeds.sumOf { it.laneResults.size }} lane touches from electronic timing feed") { ws ->
+        val count = feeds.sumOf { it.laneResults.size }
+        updateWorkspace(
+            msg("تم تطبيق $count نتيجة من حزمة التوقيت الإلكتروني", "Applied $count lane touches from electronic timing feed")
+        ) { ws ->
             val entriesById = ws.entries.associateBy { it.id }
             var currentEvents = ws.events
             val logLines = ws.lastTimingFeedLog.toMutableList()
@@ -576,7 +623,7 @@ class MeetViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun markEventOfficial(eventId: String) {
-        updateWorkspace("Event marked OFFICIAL — Standings & Records updated") { ws ->
+        updateWorkspace(msg("تم اعتماد السباق رسمياً وتحديث الترتيب والأرقام", "Event marked OFFICIAL — Standings & Records updated")) { ws ->
             val entriesById = ws.entries.associateBy { it.id }
             val updatedEvents = ws.events.map { ev ->
                 if (ev.id != eventId) ev else {
@@ -622,7 +669,7 @@ class MeetViewModel(application: Application) : AndroidViewModel(application) {
         location: String
     ) {
         val timeMs = TimeFormatters.parseSwimTimeMs(timeRaw) ?: return
-        updateWorkspace("Record saved (${level.shortCode})") { ws ->
+        updateWorkspace(msg("تم حفظ الرقم القياسي (${level.shortCode})", "Record saved (${level.shortCode})")) { ws ->
             val rec = SwimRecord(
                 id = "rec_${UUID.randomUUID().toString().take(6)}",
                 level = level,
@@ -652,7 +699,7 @@ class MeetViewModel(application: Application) : AndroidViewModel(application) {
         val pts = pointsCsv.split(",").mapNotNull { it.trim().toDoubleOrNull() }.ifEmpty {
             listOf(9.0, 7.0, 6.0, 5.0, 4.0, 3.0, 2.0, 1.0)
         }
-        updateWorkspace("Scoring system updated") { ws ->
+        updateWorkspace(msg("تم تحديث نظام احتساب النقاط", "Scoring system updated")) { ws ->
             ws.copy(
                 scoringConfig = ScoringConfig(
                     name = name.ifBlank { ws.scoringConfig.name },
@@ -671,21 +718,20 @@ class MeetViewModel(application: Application) : AndroidViewModel(application) {
     fun importWorkspaceJson(json: String) {
         val result = ReportGenerator.importWorkspaceJson(json)
         result.onFailure {
-            showMessage("JSON import failed: ${it.message}")
+            showMessage(msg("فشل استيراد JSON: ${it.message}", "JSON import failed: ${it.message}"))
         }.onSuccess { imported ->
             viewModelScope.launch {
                 repository.saveWorkspace(imported)
                 selectMeet(imported.meet.id)
-                showMessage("Imported meet: ${imported.meet.name}")
+                showMessage(msg("تم استيراد البطولة: ${imported.meet.name}", "Imported meet: ${imported.meet.name}"))
             }
         }
     }
 
-    fun resetToSampleMeet() {
+    fun clearAllData() {
         viewModelScope.launch {
-            val sample = repository.resetSampleData()
-            selectMeet(sample.meet.id)
-            showMessage("Sample meet data restored")
+            repository.clearAllMeets()
+            showMessage(msg("تم مسح جميع البيانات", "All data cleared"))
         }
     }
 }

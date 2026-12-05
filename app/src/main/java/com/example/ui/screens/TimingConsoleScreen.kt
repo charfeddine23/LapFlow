@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.example.model.*
 import com.example.ui.components.*
+import com.example.ui.i18n.*
 import com.example.ui.theme.*
 import com.example.util.TimeFormatters
 import com.example.viewmodel.MeetUiState
@@ -35,6 +36,8 @@ fun TimingConsoleScreen(
     modifier: Modifier = Modifier
 ) {
     val dimens = LocalAdaptiveDimens.current
+    val strings = LocalAppStrings.current
+    val isAr = strings.language == AppLanguage.ARABIC
     val ws = uiState.workspace
     val selectedEvent = uiState.selectedEvent
     val clubsById = remember(ws.clubs) { ws.clubs.associateBy { it.id } }
@@ -57,7 +60,7 @@ fun TimingConsoleScreen(
                         .fillMaxHeight()
                 ) {
                     Text(
-                        text = "Timing Events",
+                        text = strings.timingEventsTitle,
                         color = AquaCyan,
                         style = MaterialTheme.typography.titleMedium,
                         modifier = Modifier.padding(dimens.spaceMd)
@@ -83,14 +86,14 @@ fun TimingConsoleScreen(
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Text(
-                                            text = "E${ev.eventNumber}",
+                                            text = if (isAr) "س${ev.eventNumber}" else "E${ev.eventNumber}",
                                             color = if (isSelected) AquaCyan else AquaTextSecondary,
                                             style = TabularTimeStyle.copy(fontSize = MaterialTheme.typography.labelMedium.fontSize, fontWeight = FontWeight.Bold)
                                         )
                                         EventStatusBadge(ev.status)
                                     }
                                     Text(
-                                        text = ev.title,
+                                        text = strings.eventTitle(ev),
                                         color = AquaTextPrimary,
                                         style = MaterialTheme.typography.bodySmall,
                                         maxLines = 2,
@@ -126,12 +129,12 @@ fun TimingConsoleScreen(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     Text(
-                                        text = "E${ev.eventNumber}",
+                                        text = if (isAr) "س${ev.eventNumber}" else "E${ev.eventNumber}",
                                         color = if (isSelected) AquaCyan else AquaTextSecondary,
                                         style = TabularTimeStyle.copy(fontSize = MaterialTheme.typography.labelMedium.fontSize, fontWeight = FontWeight.Bold)
                                     )
                                     Text(
-                                        text = "${ev.distanceMeters} ${ev.stroke.shortCode}",
+                                        text = "${ev.distanceMeters} ${strings.strokeShort(ev.stroke)}",
                                         color = AquaTextPrimary,
                                         style = MaterialTheme.typography.labelLarge
                                     )
@@ -144,7 +147,7 @@ fun TimingConsoleScreen(
 
                 if (selectedEvent == null) {
                     Box(modifier = Modifier.fillMaxSize().padding(dimens.screenPadding), contentAlignment = Alignment.Center) {
-                        EmptyOperationalState(Icons.Filled.Timer, "Select or create an event to open the timing console.")
+                        EmptyOperationalState(Icons.Filled.Timer, strings.selectEventTimingEmpty)
                     }
                     return@Column
                 }
@@ -172,12 +175,12 @@ fun TimingConsoleScreen(
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
-                                            text = "E${selectedEvent.eventNumber}: ${selectedEvent.title}",
+                                            text = if (isAr) "س${selectedEvent.eventNumber}: ${strings.eventTitle(selectedEvent)}" else "E${selectedEvent.eventNumber}: ${selectedEvent.title}",
                                             color = AquaTextPrimary,
                                             style = MaterialTheme.typography.titleLarge
                                         )
                                         Text(
-                                            text = "Tap any lane to enter final time, splits, reaction time or DQ",
+                                            text = strings.tapLaneHint,
                                             color = AquaTextSecondary,
                                             style = MaterialTheme.typography.bodySmall
                                         )
@@ -194,7 +197,8 @@ fun TimingConsoleScreen(
                                                 selected = isCurrent,
                                                 onClick = { viewModel.selectHeat(heat.id) },
                                                 label = {
-                                                    Text("${heat.roundType.shortCode} H${heat.heatNumber}")
+                                                    val label = if (isAr) "${strings.roundLabel(heat.roundType)} ت${heat.heatNumber}" else "${heat.roundType.shortCode} H${heat.heatNumber}"
+                                                    Text(label)
                                                 },
                                                 colors = FilterChipDefaults.filterChipColors(
                                                     selectedContainerColor = AquaCyanContainer,
@@ -224,7 +228,7 @@ fun TimingConsoleScreen(
                                         ) {
                                             Icon(Icons.Filled.Sensors, contentDescription = null, modifier = Modifier.size(16.dp))
                                             Spacer(Modifier.width(5.dp))
-                                            Text("Sim Touchpads", maxLines = 1)
+                                            Text(strings.simTouchpadsBtn, maxLines = 1)
                                         }
                                     }
                                     OutlinedButton(
@@ -233,7 +237,7 @@ fun TimingConsoleScreen(
                                     ) {
                                         Icon(Icons.Filled.FileUpload, contentDescription = null, modifier = Modifier.size(16.dp))
                                         Spacer(Modifier.width(4.dp))
-                                        Text("Feed/CSV", maxLines = 1)
+                                        Text(strings.feedCsvBtn, maxLines = 1)
                                     }
                                     Button(
                                         onClick = { viewModel.markEventOfficial(selectedEvent.id) },
@@ -246,7 +250,7 @@ fun TimingConsoleScreen(
                                     ) {
                                         Icon(Icons.Filled.Verified, contentDescription = null, modifier = Modifier.size(16.dp))
                                         Spacer(Modifier.width(4.dp))
-                                        Text("Official", maxLines = 1)
+                                        Text(strings.markOfficialBtn, maxLines = 1)
                                     }
                                 }
                             }
@@ -257,7 +261,7 @@ fun TimingConsoleScreen(
                         item {
                             EmptyOperationalState(
                                 icon = Icons.Filled.FormatListNumbered,
-                                message = "This event has no seeded heats yet. Seed the event in the Seeding tab first."
+                                message = strings.noHeatsSeededTiming
                             )
                         }
                     } else {
@@ -271,9 +275,9 @@ fun TimingConsoleScreen(
                                     val entry = entriesById[lane.entryId]
                                     val clubCode = entry?.let { clubsById[it.clubId]?.code } ?: "---"
                                     val name = when {
-                                        entry == null -> "Empty"
-                                        selectedEvent.isRelay -> entry.relayName ?: "$clubCode Relay"
-                                        else -> swimmersById[entry.swimmerId]?.fullName ?: "Unknown"
+                                        entry == null -> strings.emptyLane
+                                        selectedEvent.isRelay -> entry.relayName ?: clubCode
+                                        else -> swimmersById[entry.swimmerId]?.fullName ?: "---"
                                     }
                                     val hasRecord = lane.brokenRecords.isNotEmpty() || lane.tiedRecords.isNotEmpty()
                                     val accent = when {
@@ -325,10 +329,10 @@ fun TimingConsoleScreen(
                                                     }
                                                     val seedStr = TimeFormatters.formatSwimTime(entry?.effectiveSeedTimeMs)
                                                     val rtStr = lane.reactionTimeMs?.let {
-                                                        String.format(java.util.Locale.US, "RT +%.2fs", it / 1000.0)
-                                                    } ?: "RT --"
+                                                        String.format(java.util.Locale.US, "${strings.rtShortLabel} +%.2fs", it / 1000.0)
+                                                    } ?: "${strings.rtShortLabel} --"
                                                     Text(
-                                                        text = "Seed: $seedStr • $rtStr",
+                                                        text = "${strings.seedShortLabel} $seedStr • $rtStr",
                                                         color = AquaTextMuted,
                                                         style = TabularTimeStyle.copy(fontSize = MaterialTheme.typography.labelSmall.fontSize),
                                                         maxLines = 1
@@ -337,7 +341,7 @@ fun TimingConsoleScreen(
                                                 PlaceBadge(place = lane.place, status = lane.status)
                                                 TimeDisplayPill(
                                                     timeMs = if (lane.status == EntryStatus.ACTIVE) lane.resultTimeMs else null,
-                                                    label = if (lane.status == EntryStatus.ACTIVE) "FINAL" else lane.status.shortCode,
+                                                    label = if (lane.status == EntryStatus.ACTIVE) strings.finalLabel else strings.entryStatusShort(lane.status),
                                                     accentColor = when {
                                                         hasRecord -> AquaGold
                                                         lane.status != EntryStatus.ACTIVE -> AquaCoral
@@ -370,7 +374,7 @@ fun TimingConsoleScreen(
                                                         )
                                                     } else if (lane.splitsMs.isNotEmpty()) {
                                                         Text(
-                                                            text = "Splits: ${lane.splitsMs.joinToString(" / ") { TimeFormatters.formatSwimTime(it) }}",
+                                                            text = "${strings.splitsPrefix} ${lane.splitsMs.joinToString(" / ") { TimeFormatters.formatSwimTime(it) }}",
                                                             color = AquaTextSecondary,
                                                             style = TabularTimeStyle.copy(fontSize = MaterialTheme.typography.labelSmall.fontSize)
                                                         )
@@ -392,7 +396,7 @@ fun TimingConsoleScreen(
                         item {
                             GlassCard(modifier = Modifier.fillMaxWidth()) {
                                 Column(modifier = Modifier.padding(dimens.cardPadding), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Text("Timing Feed & Control Log", color = AquaTextSecondary, style = MaterialTheme.typography.labelMedium)
+                                    Text(strings.timingLogTitle, color = AquaTextSecondary, style = MaterialTheme.typography.labelMedium)
                                     ws.lastTimingFeedLog.take(5).forEach { logLine ->
                                         Text(
                                             text = logLine,
@@ -413,9 +417,9 @@ fun TimingConsoleScreen(
         val entry = entriesById[lane.entryId]
         val clubCode = entry?.let { clubsById[it.clubId]?.code } ?: "---"
         val name = when {
-            entry == null -> "Lane ${lane.laneNumber}"
-            selectedEvent?.isRelay == true -> entry.relayName ?: "$clubCode Relay"
-            else -> swimmersById[entry.swimmerId]?.fullName ?: "Swimmer"
+            entry == null -> "${strings.lanesLabel} ${lane.laneNumber}"
+            selectedEvent?.isRelay == true -> entry.relayName ?: clubCode
+            else -> swimmersById[entry.swimmerId]?.fullName ?: "---"
         }
         FastLaneResultDialog(
             lane = lane,
@@ -458,33 +462,34 @@ private fun ImportTimingFeedDialog(
     onDismiss: () -> Unit,
     onIngest: (String) -> Unit
 ) {
-    var payload by remember {
-        mutableStateOf(
-            "TIMING|SOURCE=ALGE_TIMY|EVENT=$defaultEventNumber|HEAT=1|L4=1:05.42(30.88,1:05.42)|RT4=0.61|L5=1:06.10(31.20,1:06.10)|RT5=0.64"
-        )
-    }
+    val strings = LocalAppStrings.current
+    var payload by remember { mutableStateOf("") }
 
     Dialog(onDismissRequest = onDismiss) {
         GlassCard(elevated = true, accentBorder = AquaCyan) {
             Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Ingest Electronic Timing Feed", color = AquaTextPrimary, style = MaterialTheme.typography.titleLarge)
+                Text(strings.ingestFeedTitle, color = AquaTextPrimary, style = MaterialTheme.typography.titleLarge)
                 Text(
-                    text = "Paste Omega/ALGE/Colorado packet or CSV rows (event,heat,lane,time,splits,status,dqCode)",
+                    text = strings.ingestFeedSubtitle,
                     color = AquaTextSecondary,
                     style = MaterialTheme.typography.bodySmall
                 )
                 OutlinedTextField(
                     value = payload,
                     onValueChange = { payload = it },
+                    placeholder = { Text("EVENT=$defaultEventNumber | ...") },
                     minLines = 4,
                     maxLines = 8,
                     textStyle = TabularTimeStyle.copy(fontSize = MaterialTheme.typography.bodySmall.fontSize),
                     modifier = Modifier.fillMaxWidth()
                 )
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = onDismiss) { Text("Cancel") }
+                    TextButton(onClick = onDismiss) { Text(strings.cancel) }
                     Spacer(Modifier.width(8.dp))
-                    Button(onClick = { onIngest(payload) }) { Text("Parse & Apply") }
+                    Button(
+                        onClick = { onIngest(payload) },
+                        enabled = payload.isNotBlank()
+                    ) { Text(strings.parseApplyBtn) }
                 }
             }
         }

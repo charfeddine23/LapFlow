@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Lap Flow</string>
+    <string name="onboarding_enter_cta">ابدأ الآن</string>
+    <string name="search_meet">بحث عن السباحين والسباقات</string>
+    <string name="app_updates_title">تحديثات التطبيق</string>
+    <string name="check_for_updates">فحص الآن</string>
+    <string name="download_release">تحميل الإصدار</string>
+    <string name="open_github_releases">فتح صفحة الإصدارات</string>
+    <string name="close_label">إغلاق</string>
+</resources>

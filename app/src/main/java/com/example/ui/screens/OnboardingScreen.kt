@@ -9,6 +9,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.outlined.EmojiEvents
 import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.Timer
@@ -24,13 +25,14 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.ui.i18n.AppLanguage
+import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.LocalAdaptiveDimens
 import com.example.ui.theme.OnboardingSkyDot
 import kotlinx.coroutines.launch
@@ -41,38 +43,39 @@ private data class OnboardingSlide(
     val subtitle: String
 )
 
-private val onboardingSlides = listOf(
-    OnboardingSlide(
-        icon = Icons.Outlined.Timer,
-        title = "Organize",
-        subtitle = "Run heats, seeding, and poolside timing across SCM 25m, LCM 50m, and SCY courses with instant official results."
-    ),
-    OnboardingSlide(
-        icon = Icons.Outlined.EmojiEvents,
-        title = "Track",
-        subtitle = "Monitor split times, club standings, and broken meet or national records live from deck to control room."
-    ),
-    OnboardingSlide(
-        icon = Icons.Outlined.Flag,
-        title = "Conquer",
-        subtitle = "Manage every swim meet, start list, and electronic timing feed smoothly so every race hits its best."
-    )
-)
-
 @Composable
 fun OnboardingScreen(
     onEnterApp: () -> Unit,
+    onToggleLanguage: (AppLanguage) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val dimens = LocalAdaptiveDimens.current
-    val pagerState = rememberPagerState(initialPage = 2, pageCount = { onboardingSlides.size })
+    val strings = LocalAppStrings.current
+    val slides = listOf(
+        OnboardingSlide(
+            icon = Icons.Outlined.Timer,
+            title = strings.slide1Title,
+            subtitle = strings.slide1Subtitle
+        ),
+        OnboardingSlide(
+            icon = Icons.Outlined.EmojiEvents,
+            title = strings.slide2Title,
+            subtitle = strings.slide2Subtitle
+        ),
+        OnboardingSlide(
+            icon = Icons.Outlined.Flag,
+            title = strings.slide3Title,
+            subtitle = strings.slide3Subtitle
+        )
+    )
+    val pagerState = rememberPagerState(initialPage = 2, pageCount = { slides.size })
     val scope = rememberCoroutineScope()
 
     Box(modifier = modifier.fillMaxSize()) {
         // Full-bleed poolside swimmer action photo
         Image(
             painter = painterResource(id = R.drawable.img_onboarding_swimmer_1796483033495),
-            contentDescription = stringResource(R.string.app_name),
+            contentDescription = "Lap Flow",
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize()
         )
@@ -97,10 +100,45 @@ fun OnboardingScreen(
                 .fillMaxSize()
                 .statusBarsPadding()
                 .navigationBarsPadding()
-                .padding(horizontal = 24.dp, vertical = 20.dp),
+                .padding(horizontal = 24.dp, vertical = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Spacer(modifier = Modifier.height(if (dimens.isTablet) 42.dp else 28.dp))
+            // Subtle top-end language switcher pill (Arabic / English)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End
+            ) {
+                Surface(
+                    onClick = {
+                        val next = if (strings.language == AppLanguage.ARABIC) AppLanguage.ENGLISH else AppLanguage.ARABIC
+                        onToggleLanguage(next)
+                    },
+                    color = Color(0x6606182B),
+                    shape = RoundedCornerShape(50),
+                    modifier = Modifier.testTag("onboarding_language_toggle")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Language,
+                            contentDescription = strings.languageSectionTitle,
+                            tint = Color.White,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = strings.switchLanguageLabel,
+                            color = Color.White,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(if (dimens.isTablet) 24.dp else 14.dp))
 
             // Sporty slanted white brand logo matching reference placement
             Row(
@@ -136,7 +174,7 @@ fun OnboardingScreen(
                     state = pagerState,
                     modifier = Modifier.fillMaxWidth()
                 ) { page ->
-                    val slide = onboardingSlides[page]
+                    val slide = slides[page]
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -190,7 +228,7 @@ fun OnboardingScreen(
                         .testTag("onboarding_enter_button")
                 ) {
                     Text(
-                        text = stringResource(R.string.onboarding_enter_cta),
+                        text = strings.enterCta,
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -203,7 +241,7 @@ fun OnboardingScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    repeat(onboardingSlides.size) { index ->
+                    repeat(slides.size) { index ->
                         val selected = pagerState.currentPage == index
                         Box(
                             modifier = Modifier

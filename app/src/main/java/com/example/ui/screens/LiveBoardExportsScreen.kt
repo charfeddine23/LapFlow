@@ -25,27 +25,38 @@ import androidx.compose.ui.window.Dialog
 import com.example.engine.ReportGenerator
 import com.example.model.*
 import com.example.ui.components.*
+import com.example.ui.i18n.*
 import com.example.ui.theme.*
 import com.example.util.TimeFormatters
 import com.example.viewmodel.MeetUiState
 import com.example.viewmodel.MeetViewModel
 
-private enum class LiveExportsTab(val label: String) {
-    LIVE_BOARD("Live Scoreboard"),
-    REPORTS("Print & Reports"),
-    IMPORT_EXPORT("JSON / CSV / Lenex")
+private enum class LiveExportsTab {
+    LIVE_BOARD,
+    REPORTS,
+    IMPORT_EXPORT;
+
+    fun label(strings: AppStrings): String = when (this) {
+        LIVE_BOARD -> strings.tabLiveScoreboard
+        REPORTS -> strings.tabPrintReports
+        IMPORT_EXPORT -> strings.tabImportExport
+    }
 }
 
-private enum class ReportKind(val label: String) {
-    HEAT_SHEET("Heat Sheet / Start List"),
-    RESULTS("Official Results Sheet"),
-    STANDINGS("Team Standings")
+private enum class ReportKind {
+    HEAT_SHEET,
+    RESULTS,
+    STANDINGS;
+
+    fun label(strings: AppStrings): String = strings.reportKindLabel(name)
 }
 
-private enum class DataFormatKind(val label: String) {
-    CSV("Results CSV"),
-    LENEX("Lenex 3.0 XML"),
-    JSON("Meet JSON")
+private enum class DataFormatKind {
+    CSV,
+    LENEX,
+    JSON;
+
+    fun label(strings: AppStrings): String = strings.dataFormatLabel(name)
 }
 
 @Composable
@@ -55,6 +66,8 @@ fun LiveBoardExportsScreen(
     modifier: Modifier = Modifier
 ) {
     val dimens = LocalAdaptiveDimens.current
+    val strings = LocalAppStrings.current
+    val isAr = strings.language == AppLanguage.ARABIC
     val context = LocalContext.current
     @Suppress("DEPRECATION")
     val clipboard = LocalClipboardManager.current
@@ -84,7 +97,7 @@ fun LiveBoardExportsScreen(
                         FilterChip(
                             selected = activeTab == tab,
                             onClick = { activeTab = tab },
-                            label = { Text(tab.label) },
+                            label = { Text(tab.label(strings)) },
                             modifier = Modifier.testTag("live_tab_${tab.name.lowercase()}"),
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = AquaCyanContainer,
@@ -105,11 +118,11 @@ fun LiveBoardExportsScreen(
                             trailingIcon = {
                                 if (searchQuery.isNotEmpty()) {
                                     IconButton(onClick = { searchQuery = "" }) {
-                                        Icon(Icons.Filled.Close, contentDescription = "Clear search")
+                                        Icon(Icons.Filled.Close, contentDescription = strings.close)
                                     }
                                 }
                             },
-                            placeholder = { Text("Search swimmer, club code, or event...") },
+                            placeholder = { Text(strings.liveSearchPlaceholder) },
                             singleLine = true,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -156,7 +169,7 @@ fun LiveBoardExportsScreen(
                                         ) {
                                             Icon(Icons.Filled.Sensors, contentDescription = null, tint = AquaCyan)
                                             Text(
-                                                text = "IN POOL: E${liveEvent.eventNumber} ${liveEvent.title}",
+                                                text = "${strings.inPoolBannerPrefix} ${if (isAr) "س${liveEvent.eventNumber}" else "E${liveEvent.eventNumber}"} ${strings.eventTitle(liveEvent)}",
                                                 color = AquaCyan,
                                                 style = MaterialTheme.typography.titleMedium,
                                                 maxLines = 1,
@@ -173,15 +186,15 @@ fun LiveBoardExportsScreen(
                                         ) { lane, cellModifier ->
                                             val entry = entriesById[lane.entryId]
                                             val clubCode = entry?.let { clubsById[it.clubId]?.code } ?: "---"
-                                            val name = if (liveEvent.isRelay) entry?.relayName ?: "Relay"
-                                            else entry?.swimmerId?.let { swimmersById[it]?.fullName } ?: "Swimmer"
+                                            val name = if (liveEvent.isRelay) entry?.relayName ?: clubCode
+                                            else entry?.swimmerId?.let { swimmersById[it]?.fullName } ?: "---"
                                             Row(
                                                 modifier = cellModifier,
                                                 horizontalArrangement = Arrangement.SpaceBetween,
                                                 verticalAlignment = Alignment.CenterVertically
                                             ) {
                                                 Text(
-                                                    text = "L${lane.laneNumber}  $name ($clubCode)",
+                                                    text = "${if (isAr) "ح" else "L"}${lane.laneNumber}  $name ($clubCode)",
                                                     color = AquaTextPrimary,
                                                     style = MaterialTheme.typography.bodySmall,
                                                     maxLines = 1,
@@ -191,7 +204,7 @@ fun LiveBoardExportsScreen(
                                                 Spacer(Modifier.width(6.dp))
                                                 Text(
                                                     text = if (lane.resultTimeMs != null) TimeFormatters.formatSwimTime(lane.resultTimeMs)
-                                                    else "Seed ${TimeFormatters.formatSwimTime(entry?.effectiveSeedTimeMs)}",
+                                                    else "${strings.seedShortLabel} ${TimeFormatters.formatSwimTime(entry?.effectiveSeedTimeMs)}",
                                                     color = if (lane.resultTimeMs != null) AquaCyan else AquaTextSecondary,
                                                     style = TabularTimeStyle.copy(fontSize = MaterialTheme.typography.bodySmall.fontSize, fontWeight = FontWeight.Bold)
                                                 )
@@ -204,87 +217,93 @@ fun LiveBoardExportsScreen(
                     }
 
                     val boardEvents = matchingEvents.filter { it.id != liveEvent?.id }.chunked(columns)
-                    items(boardEvents, key = { row -> row.joinToString("_") { it.id } }) { rowEvents ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(dimens.spaceSm)
-                        ) {
-                            rowEvents.forEach { ev ->
-                                GlassCard(modifier = Modifier.weight(1f)) {
-                                    Column(modifier = Modifier.padding(dimens.cardPadding), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Text(
-                                                text = "E${ev.eventNumber}: ${ev.title}",
-                                                color = AquaTextPrimary,
-                                                style = MaterialTheme.typography.titleMedium,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier.weight(1f)
-                                            )
-                                            Spacer(Modifier.width(6.dp))
-                                            EventStatusBadge(ev.status)
-                                        }
-                                        if (ev.heats.isEmpty()) {
-                                            Text("Scheduled — not yet seeded", color = AquaTextMuted, style = MaterialTheme.typography.bodySmall)
-                                        } else {
-                                            val topRows = ev.heats.flatMap { it.lanes }
-                                                .filter { lane ->
-                                                    if (q.isEmpty()) true else {
-                                                        val entry = entriesById[lane.entryId]
-                                                        val clubCode = entry?.let { clubsById[it.clubId]?.code?.lowercase() } ?: ""
-                                                        val name = if (ev.isRelay) entry?.relayName?.lowercase() ?: ""
-                                                        else entry?.swimmerId?.let { swimmersById[it]?.fullName?.lowercase() } ?: ""
-                                                        clubCode.contains(q) || name.contains(q) || ev.title.lowercase().contains(q)
+                    if (matchingEvents.isEmpty()) {
+                        item {
+                            EmptyOperationalState(Icons.Filled.Tv, strings.noLiveEventsYet)
+                        }
+                    } else {
+                        items(boardEvents, key = { row -> row.joinToString("_") { it.id } }) { rowEvents ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(dimens.spaceSm)
+                            ) {
+                                rowEvents.forEach { ev ->
+                                    GlassCard(modifier = Modifier.weight(1f)) {
+                                        Column(modifier = Modifier.padding(dimens.cardPadding), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text(
+                                                    text = "${if (isAr) "س${ev.eventNumber}" else "E${ev.eventNumber}"}: ${strings.eventTitle(ev)}",
+                                                    color = AquaTextPrimary,
+                                                    style = MaterialTheme.typography.titleMedium,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.weight(1f)
+                                                )
+                                                Spacer(Modifier.width(6.dp))
+                                                EventStatusBadge(ev.status)
+                                            }
+                                            if (ev.heats.isEmpty()) {
+                                                Text(strings.scheduledNotSeeded, color = AquaTextMuted, style = MaterialTheme.typography.bodySmall)
+                                            } else {
+                                                val topRows = ev.heats.flatMap { it.lanes }
+                                                    .filter { lane ->
+                                                        if (q.isEmpty()) true else {
+                                                            val entry = entriesById[lane.entryId]
+                                                            val clubCode = entry?.let { clubsById[it.clubId]?.code?.lowercase() } ?: ""
+                                                            val name = if (ev.isRelay) entry?.relayName?.lowercase() ?: ""
+                                                            else entry?.swimmerId?.let { swimmersById[it]?.fullName?.lowercase() } ?: ""
+                                                            clubCode.contains(q) || name.contains(q) || ev.title.lowercase().contains(q)
+                                                        }
                                                     }
-                                                }
-                                                .sortedWith(compareBy({ it.place == null }, { it.place ?: Int.MAX_VALUE }, { it.laneNumber }))
-                                                .take(4)
+                                                    .sortedWith(compareBy({ it.place == null }, { it.place ?: Int.MAX_VALUE }, { it.laneNumber }))
+                                                    .take(4)
 
-                                            topRows.forEach { lane ->
-                                                val entry = entriesById[lane.entryId]
-                                                val clubCode = entry?.let { clubsById[it.clubId]?.code } ?: "---"
-                                                val name = if (ev.isRelay) entry?.relayName ?: "Relay"
-                                                else entry?.swimmerId?.let { swimmersById[it]?.fullName } ?: "Swimmer"
-                                                Row(
-                                                    modifier = Modifier.fillMaxWidth(),
-                                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                                    verticalAlignment = Alignment.CenterVertically
-                                                ) {
+                                                topRows.forEach { lane ->
+                                                    val entry = entriesById[lane.entryId]
+                                                    val clubCode = entry?.let { clubsById[it.clubId]?.code } ?: "---"
+                                                    val name = if (ev.isRelay) entry?.relayName ?: clubCode
+                                                    else entry?.swimmerId?.let { swimmersById[it]?.fullName } ?: "---"
                                                     Row(
-                                                        verticalAlignment = Alignment.CenterVertically,
-                                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                                        modifier = Modifier.weight(1f)
+                                                        modifier = Modifier.fillMaxWidth(),
+                                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                                        verticalAlignment = Alignment.CenterVertically
                                                     ) {
-                                                        PlaceBadge(place = lane.place, status = lane.status)
+                                                        Row(
+                                                            verticalAlignment = Alignment.CenterVertically,
+                                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                            modifier = Modifier.weight(1f)
+                                                        ) {
+                                                            PlaceBadge(place = lane.place, status = lane.status)
+                                                            Text(
+                                                                text = "$name ($clubCode)",
+                                                                color = AquaTextPrimary,
+                                                                style = MaterialTheme.typography.bodySmall,
+                                                                maxLines = 1,
+                                                                overflow = TextOverflow.Ellipsis,
+                                                                modifier = Modifier.weight(1f, fill = false)
+                                                            )
+                                                            lane.brokenRecords.forEach { RecordFlagBadge(it) }
+                                                        }
+                                                        Spacer(Modifier.width(6.dp))
                                                         Text(
-                                                            text = "$name ($clubCode)",
-                                                            color = AquaTextPrimary,
-                                                            style = MaterialTheme.typography.bodySmall,
-                                                            maxLines = 1,
-                                                            overflow = TextOverflow.Ellipsis,
-                                                            modifier = Modifier.weight(1f, fill = false)
+                                                            text = if (lane.resultTimeMs != null) TimeFormatters.formatSwimTime(lane.resultTimeMs)
+                                                            else "H${lane.heatNumber} L${lane.laneNumber}",
+                                                            color = if (lane.resultTimeMs != null) AquaCyan else AquaTextSecondary,
+                                                            style = TabularTimeStyle.copy(fontSize = MaterialTheme.typography.bodySmall.fontSize, fontWeight = FontWeight.Bold)
                                                         )
-                                                        lane.brokenRecords.forEach { RecordFlagBadge(it) }
                                                     }
-                                                    Spacer(Modifier.width(6.dp))
-                                                    Text(
-                                                        text = if (lane.resultTimeMs != null) TimeFormatters.formatSwimTime(lane.resultTimeMs)
-                                                        else "H${lane.heatNumber} L${lane.laneNumber}",
-                                                        color = if (lane.resultTimeMs != null) AquaCyan else AquaTextSecondary,
-                                                        style = TabularTimeStyle.copy(fontSize = MaterialTheme.typography.bodySmall.fontSize, fontWeight = FontWeight.Bold)
-                                                    )
                                                 }
                                             }
                                         }
                                     }
                                 }
-                            }
-                            repeat(columns - rowEvents.size) {
-                                Spacer(Modifier.weight(1f))
+                                repeat(columns - rowEvents.size) {
+                                    Spacer(Modifier.weight(1f))
+                                }
                             }
                         }
                     }
@@ -294,13 +313,13 @@ fun LiveBoardExportsScreen(
                     item {
                         GlassCard(modifier = Modifier.fillMaxWidth()) {
                             Column(modifier = Modifier.padding(dimens.cardPadding), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Text("Printable Reports", color = AquaTextPrimary, style = MaterialTheme.typography.titleMedium)
+                                Text(strings.printableReportsTitle, color = AquaTextPrimary, style = MaterialTheme.typography.titleMedium)
                                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     items(ReportKind.entries) { rk ->
                                         FilterChip(
                                             selected = selectedReportKind == rk,
                                             onClick = { selectedReportKind = rk },
-                                            label = { Text(rk.label) }
+                                            label = { Text(rk.label(strings)) }
                                         )
                                     }
                                 }
@@ -310,7 +329,7 @@ fun LiveBoardExportsScreen(
                                             FilterChip(
                                                 selected = selectedReportEventId == ev.id,
                                                 onClick = { selectedReportEventId = ev.id },
-                                                label = { Text("E${ev.eventNumber} ${ev.stroke.shortCode}") }
+                                                label = { Text("${if (isAr) "س${ev.eventNumber}" else "E${ev.eventNumber}"} ${strings.strokeShort(ev.stroke)}") }
                                             )
                                         }
                                     }
@@ -319,8 +338,8 @@ fun LiveBoardExportsScreen(
                                 val targetEv = ws.events.find { it.id == selectedReportEventId } ?: ws.events.firstOrNull()
                                 val reportText = remember(ws, selectedReportKind, targetEv, uiState.clubStandings) {
                                     when (selectedReportKind) {
-                                        ReportKind.HEAT_SHEET -> targetEv?.let { ReportGenerator.generateHeatSheetText(ws, it) } ?: "No event"
-                                        ReportKind.RESULTS -> targetEv?.let { ReportGenerator.generateEventResultsText(ws, it) } ?: "No event"
+                                        ReportKind.HEAT_SHEET -> targetEv?.let { ReportGenerator.generateHeatSheetText(ws, it) } ?: ""
+                                        ReportKind.RESULTS -> targetEv?.let { ReportGenerator.generateEventResultsText(ws, it) } ?: ""
                                         ReportKind.STANDINGS -> ReportGenerator.generateStandingsText(ws, uiState.clubStandings)
                                     }
                                 }
@@ -328,23 +347,23 @@ fun LiveBoardExportsScreen(
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Button(
                                         onClick = {
-                                            ReportGenerator.printReportHtml(context, selectedReportKind.label, reportText)
+                                            ReportGenerator.printReportHtml(context, selectedReportKind.label(strings), reportText)
                                         },
                                         modifier = Modifier.weight(1f).testTag("print_pdf_button")
                                     ) {
                                         Icon(Icons.Filled.Print, contentDescription = null, modifier = Modifier.size(16.dp))
                                         Spacer(Modifier.width(6.dp))
-                                        Text("Print / PDF")
+                                        Text(strings.printHtmlPdfBtn)
                                     }
                                     OutlinedButton(
                                         onClick = {
-                                            ReportGenerator.shareTextReport(context, selectedReportKind.label, reportText)
+                                            ReportGenerator.shareTextReport(context, selectedReportKind.label(strings), reportText)
                                         },
                                         modifier = Modifier.weight(1f)
                                     ) {
                                         Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(16.dp))
                                         Spacer(Modifier.width(6.dp))
-                                        Text("Share")
+                                        Text(strings.share)
                                     }
                                 }
 
@@ -375,13 +394,13 @@ fun LiveBoardExportsScreen(
                     item {
                         GlassCard(modifier = Modifier.fillMaxWidth()) {
                             Column(modifier = Modifier.padding(dimens.cardPadding), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Text("Structured Data Exchange", color = AquaTextPrimary, style = MaterialTheme.typography.titleMedium)
+                                Text(strings.dataExchangeTitle, color = AquaTextPrimary, style = MaterialTheme.typography.titleMedium)
                                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     items(DataFormatKind.entries) { fmt ->
                                         FilterChip(
                                             selected = selectedDataFormat == fmt,
                                             onClick = { selectedDataFormat = fmt },
-                                            label = { Text(fmt.label) }
+                                            label = { Text(fmt.label(strings)) }
                                         )
                                     }
                                 }
@@ -398,23 +417,24 @@ fun LiveBoardExportsScreen(
                                     Button(
                                         onClick = {
                                             clipboard.setText(AnnotatedString(payload))
-                                            viewModel.showMessage("Copied ${selectedDataFormat.label} to clipboard")
+                                            val toast = if (isAr) "تم نسخ ${selectedDataFormat.label(strings)} إلى الحافظة" else "Copied ${selectedDataFormat.label(strings)} to clipboard"
+                                            viewModel.showMessage(toast)
                                         },
                                         modifier = Modifier.weight(1f)
                                     ) {
                                         Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
                                         Spacer(Modifier.width(5.dp))
-                                        Text("Copy")
+                                        Text(strings.copy)
                                     }
                                     OutlinedButton(
                                         onClick = {
-                                            ReportGenerator.shareTextReport(context, "${ws.meet.name} (${selectedDataFormat.label})", payload)
+                                            ReportGenerator.shareTextReport(context, "${ws.meet.name} (${selectedDataFormat.label(strings)})", payload)
                                         },
                                         modifier = Modifier.weight(1f)
                                     ) {
                                         Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(16.dp))
                                         Spacer(Modifier.width(5.dp))
-                                        Text("Export")
+                                        Text(strings.exportLabel)
                                     }
                                 }
 
@@ -425,15 +445,16 @@ fun LiveBoardExportsScreen(
                                     ) {
                                         Icon(Icons.Filled.FileUpload, contentDescription = null, modifier = Modifier.size(16.dp))
                                         Spacer(Modifier.width(5.dp))
-                                        Text("Import JSON", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(strings.importJsonBtn, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
                                     OutlinedButton(
-                                        onClick = { viewModel.resetToSampleMeet() },
+                                        onClick = { viewModel.clearAllData() },
+                                        enabled = uiState.hasActiveMeet,
                                         modifier = Modifier.weight(1f)
                                     ) {
-                                        Icon(Icons.Filled.RestartAlt, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Icon(Icons.Filled.DeleteSweep, contentDescription = null, modifier = Modifier.size(16.dp))
                                         Spacer(Modifier.width(5.dp))
-                                        Text("Reset Sample", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(strings.clearAllDataBtn, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
                                 }
 
@@ -444,7 +465,7 @@ fun LiveBoardExportsScreen(
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Text(
-                                        text = payload.take(3500) + if (payload.length > 3500) "\n... (${payload.length} chars total)" else "",
+                                        text = payload.take(3500) + if (payload.length > 3500) "\n... (${payload.length})" else "",
                                         color = AquaTextSecondary,
                                         style = TabularTimeStyle.copy(
                                             fontSize = MaterialTheme.typography.labelSmall.fontSize,
@@ -468,22 +489,22 @@ fun LiveBoardExportsScreen(
         Dialog(onDismissRequest = { showImportJsonDialog = false }) {
             GlassCard(elevated = true, accentBorder = AquaCyan) {
                 Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Import Meet JSON", color = AquaTextPrimary, style = MaterialTheme.typography.titleLarge)
+                    Text(strings.importJsonDialogTitle, color = AquaTextPrimary, style = MaterialTheme.typography.titleLarge)
                     OutlinedTextField(
                         value = jsonInput,
                         onValueChange = { jsonInput = it },
                         minLines = 5,
                         maxLines = 10,
-                        placeholder = { Text("Paste exported Lap Flow Meet JSON here...") },
+                        placeholder = { Text(strings.importJsonSubtitle) },
                         modifier = Modifier.fillMaxWidth()
                     )
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        TextButton(onClick = { showImportJsonDialog = false }) { Text("Cancel") }
+                        TextButton(onClick = { showImportJsonDialog = false }) { Text(strings.cancel) }
                         Spacer(Modifier.width(8.dp))
                         Button(onClick = {
                             viewModel.importWorkspaceJson(jsonInput)
                             showImportJsonDialog = false
-                        }) { Text("Import") }
+                        }) { Text(strings.importMeetBtn) }
                     }
                 }
             }

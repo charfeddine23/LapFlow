@@ -250,7 +250,33 @@ data class MeetWorkspace(
     val records: List<SwimRecord>,
     val scoringConfig: ScoringConfig,
     val lastTimingFeedLog: List<String> = emptyList()
-)
+) {
+    companion object {
+        fun empty(): MeetWorkspace = MeetWorkspace(
+            meet = Meet(
+                id = "",
+                name = "",
+                venue = "",
+                city = "",
+                startDateIso = "",
+                endDateIso = "",
+                ageCutoffDateIso = "",
+                course = CourseType.LCM_50,
+                ruleset = MeetRuleset.FINA_AQUATICS,
+                laneCount = 8,
+                seedingStrategy = SeedingStrategy.CIRCLE_SEED_FINALS
+            ),
+            sessions = emptyList(),
+            events = emptyList(),
+            clubs = emptyList(),
+            swimmers = emptyList(),
+            entries = emptyList(),
+            records = emptyList(),
+            scoringConfig = ScoringConfig(),
+            lastTimingFeedLog = emptyList()
+        )
+    }
+}
 
 data class ClubStanding(
     val rank: Int,

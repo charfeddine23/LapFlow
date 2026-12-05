@@ -25,14 +25,20 @@ import androidx.compose.ui.window.Dialog
 import com.example.engine.ReportGenerator
 import com.example.model.*
 import com.example.ui.components.*
+import com.example.ui.i18n.*
 import com.example.ui.theme.*
 import com.example.util.TimeFormatters
 import com.example.viewmodel.MeetUiState
 import com.example.viewmodel.MeetViewModel
 
-private enum class SeedingTab(val label: String) {
-    HEAT_SHEET("Heat Sheet & Lanes"),
-    ENTRIES("Entries & Relays")
+private enum class SeedingTab {
+    HEAT_SHEET,
+    ENTRIES;
+
+    fun label(strings: AppStrings): String = when (this) {
+        HEAT_SHEET -> strings.seedingTabHeatSheet
+        ENTRIES -> strings.seedingTabEntries
+    }
 }
 
 @Composable
@@ -43,6 +49,8 @@ fun EventsSeedingScreen(
     modifier: Modifier = Modifier
 ) {
     val dimens = LocalAdaptiveDimens.current
+    val strings = LocalAppStrings.current
+    val isAr = strings.language == AppLanguage.ARABIC
     val context = LocalContext.current
     val ws = uiState.workspace
     val selectedEvent = uiState.selectedEvent
@@ -72,7 +80,7 @@ fun EventsSeedingScreen(
                         .fillMaxHeight()
                 ) {
                     Text(
-                        text = "Meet Events",
+                        text = strings.meetEventsTitle,
                         color = AquaCyan,
                         style = MaterialTheme.typography.titleMedium,
                         modifier = Modifier.padding(horizontal = dimens.spaceMd, vertical = dimens.spaceMd)
@@ -98,14 +106,14 @@ fun EventsSeedingScreen(
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Text(
-                                            text = "Event ${ev.eventNumber}",
+                                            text = if (isAr) "سباق ${ev.eventNumber}" else "Event ${ev.eventNumber}",
                                             color = if (isSelected) AquaCyan else AquaTextSecondary,
                                             style = TabularTimeStyle.copy(fontSize = MaterialTheme.typography.labelMedium.fontSize, fontWeight = FontWeight.Bold)
                                         )
                                         EventStatusBadge(ev.status)
                                     }
                                     Text(
-                                        text = ev.title,
+                                        text = strings.eventTitle(ev),
                                         color = AquaTextPrimary,
                                         style = MaterialTheme.typography.bodySmall,
                                         maxLines = 2,
@@ -142,12 +150,12 @@ fun EventsSeedingScreen(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     Text(
-                                        text = "E${ev.eventNumber}",
+                                        text = if (isAr) "س${ev.eventNumber}" else "E${ev.eventNumber}",
                                         color = if (isSelected) AquaCyan else AquaTextSecondary,
                                         style = TabularTimeStyle.copy(fontSize = MaterialTheme.typography.labelMedium.fontSize, fontWeight = FontWeight.Bold)
                                     )
                                     Text(
-                                        text = "${ev.distanceMeters} ${ev.stroke.shortCode} ${ev.gender.shortCode}",
+                                        text = "${ev.distanceMeters} ${strings.strokeShort(ev.stroke)} ${strings.genderLabel(ev.gender)}",
                                         color = AquaTextPrimary,
                                         style = MaterialTheme.typography.labelLarge
                                     )
@@ -160,7 +168,7 @@ fun EventsSeedingScreen(
 
                 if (selectedEvent == null) {
                     Box(modifier = Modifier.fillMaxSize().padding(dimens.screenPadding), contentAlignment = Alignment.Center) {
-                        EmptyOperationalState(Icons.Filled.Pool, "No events available. Add an event from the Meet tab.")
+                        EmptyOperationalState(Icons.Filled.Pool, strings.noEventsAvailable)
                     }
                     return@Column
                 }
@@ -188,12 +196,17 @@ fun EventsSeedingScreen(
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
-                                            text = "Event ${selectedEvent.eventNumber}: ${selectedEvent.title}",
+                                            text = if (isAr) "سباق ${selectedEvent.eventNumber}: ${strings.eventTitle(selectedEvent)}" else "Event ${selectedEvent.eventNumber}: ${selectedEvent.title}",
                                             color = AquaTextPrimary,
                                             style = MaterialTheme.typography.titleLarge
                                         )
+                                        val summary = if (isAr) {
+                                            "${strings.heatFormatLabel(selectedEvent.heatFormat)} • $activeEntryCount مشاركة نشطة (${eventEntries.size}) • ${selectedEvent.heats.size} ${strings.heatsWord}"
+                                        } else {
+                                            "${selectedEvent.heatFormat.label} • $activeEntryCount active entries (${eventEntries.size} total) • ${selectedEvent.heats.size} heats"
+                                        }
                                         Text(
-                                            text = "${selectedEvent.heatFormat.label} • $activeEntryCount active entries (${eventEntries.size} total) • ${selectedEvent.heats.size} heats",
+                                            text = summary,
                                             color = AquaTextSecondary,
                                             style = MaterialTheme.typography.bodySmall
                                         )
@@ -212,7 +225,7 @@ fun EventsSeedingScreen(
                                         FilterChip(
                                             selected = activeTab == tab,
                                             onClick = { activeTab = tab },
-                                            label = { Text(tab.label) },
+                                            label = { Text(tab.label(strings)) },
                                             colors = FilterChipDefaults.filterChipColors(
                                                 selectedContainerColor = AquaCyanContainer,
                                                 selectedLabelColor = AquaCyan
@@ -228,7 +241,7 @@ fun EventsSeedingScreen(
                                     ) {
                                         Icon(Icons.Filled.Timer, contentDescription = null, modifier = Modifier.size(16.dp))
                                         Spacer(Modifier.width(4.dp))
-                                        Text("Timing")
+                                        Text(strings.navTiming)
                                     }
                                 }
                             }
@@ -239,13 +252,13 @@ fun EventsSeedingScreen(
                         item {
                             GlassCard(modifier = Modifier.fillMaxWidth()) {
                                 Column(modifier = Modifier.padding(dimens.cardPadding), verticalArrangement = Arrangement.spacedBy(dimens.spaceSm)) {
-                                    Text("Seeding Engine", color = AquaTextPrimary, style = MaterialTheme.typography.titleMedium)
+                                    Text(strings.seedingEngineTitle, color = AquaTextPrimary, style = MaterialTheme.typography.titleMedium)
                                     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                         items(SeedingStrategy.entries) { strat ->
                                             FilterChip(
                                                 selected = selectedStrategy == strat,
                                                 onClick = { selectedStrategy = strat },
-                                                label = { Text(strat.label) }
+                                                label = { Text(strings.seedingStrategyLabel(strat)) }
                                             )
                                         }
                                     }
@@ -265,7 +278,7 @@ fun EventsSeedingScreen(
                                             Icon(Icons.Filled.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
                                             Spacer(Modifier.width(6.dp))
                                             Text(
-                                                if (selectedEvent.heats.isEmpty()) "Auto-Seed Event" else "Re-Seed Start List",
+                                                if (selectedEvent.heats.isEmpty()) strings.autoSeedBtn else strings.reSeedBtn,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
@@ -276,7 +289,7 @@ fun EventsSeedingScreen(
                                                 ReportGenerator.printReportHtml(context, "Start List E${selectedEvent.eventNumber}", txt)
                                             }
                                         ) {
-                                            Icon(Icons.Filled.Print, contentDescription = "Print Start List", modifier = Modifier.size(18.dp))
+                                            Icon(Icons.Filled.Print, contentDescription = strings.print, modifier = Modifier.size(18.dp))
                                         }
                                     }
 
@@ -293,7 +306,7 @@ fun EventsSeedingScreen(
                                         ) {
                                             Icon(Icons.Filled.EmojiEvents, contentDescription = null, modifier = Modifier.size(18.dp))
                                             Spacer(Modifier.width(6.dp))
-                                            Text("Generate A / B Finals from Prelims")
+                                            Text(strings.generateFinalsBtn)
                                         }
                                     }
 
@@ -309,13 +322,13 @@ fun EventsSeedingScreen(
                                                 verticalAlignment = Alignment.CenterVertically
                                             ) {
                                                 Text(
-                                                    text = "Lane ${swapSource!!.second} selected — tap any other lane to swap",
+                                                    text = "${strings.tapOtherLaneSwap} (#${swapSource!!.second})",
                                                     color = AquaCyan,
                                                     style = MaterialTheme.typography.bodySmall,
                                                     modifier = Modifier.weight(1f)
                                                 )
                                                 TextButton(onClick = { swapSource = null }) {
-                                                    Text("Cancel")
+                                                    Text(strings.cancel)
                                                 }
                                             }
                                         }
@@ -328,7 +341,7 @@ fun EventsSeedingScreen(
                             item {
                                 EmptyOperationalState(
                                     icon = Icons.Filled.FormatListNumbered,
-                                    message = "Not seeded yet. Tap Auto-Seed Event above to generate heats & center-out lanes."
+                                    message = strings.notSeededYet
                                 )
                             }
                         } else {
@@ -341,12 +354,12 @@ fun EventsSeedingScreen(
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             Text(
-                                                text = "${heat.roundType.label} • Heat ${heat.heatNumber}",
+                                                text = if (isAr) "${strings.roundLabel(heat.roundType)} • تصفية ${heat.heatNumber}" else "${heat.roundType.label} • Heat ${heat.heatNumber}",
                                                 color = AquaCyan,
                                                 style = MaterialTheme.typography.titleMedium
                                             )
                                             Text(
-                                                text = "${heat.lanes.size} lanes • Tap to swap",
+                                                text = "${heat.lanes.size} ${strings.tapToSwapHint}",
                                                 color = AquaTextMuted,
                                                 style = MaterialTheme.typography.labelMedium
                                             )
@@ -359,9 +372,9 @@ fun EventsSeedingScreen(
                                             val entry = entriesById[lane.entryId]
                                             val clubCode = entry?.let { clubsById[it.clubId]?.code } ?: "---"
                                             val name = when {
-                                                entry == null -> "Empty"
-                                                selectedEvent.isRelay -> entry.relayName ?: "$clubCode Relay"
-                                                else -> swimmersById[entry.swimmerId]?.fullName ?: "Unknown"
+                                                entry == null -> strings.emptyLane
+                                                selectedEvent.isRelay -> entry.relayName ?: "$clubCode"
+                                                else -> swimmersById[entry.swimmerId]?.fullName ?: "---"
                                             }
                                             val isSwapSelected = swapSource?.first == heat.id && swapSource?.second == lane.laneNumber
 
@@ -428,7 +441,7 @@ fun EventsSeedingScreen(
                                                 }
                                                 TimeDisplayPill(
                                                     timeMs = entry?.effectiveSeedTimeMs,
-                                                    label = "SEED",
+                                                    label = strings.seedShortLabel.trimEnd(':'),
                                                     accentColor = AquaTextPrimary
                                                 )
                                             }
@@ -441,16 +454,16 @@ fun EventsSeedingScreen(
                         // Entries & Relay Lineups Tab
                         item {
                             SectionHeaderRow(
-                                title = "Event Entries (${eventEntries.size})",
-                                subtitle = "Manage entry times, scratches, exhibition flags & relay legs",
-                                actionLabel = if (selectedEvent.isRelay) "Relay" else "Entry",
+                                title = "${strings.eventEntriesTitle} (${eventEntries.size})",
+                                subtitle = strings.eventEntriesSubtitle,
+                                actionLabel = if (selectedEvent.isRelay) strings.addRelayBtn else strings.addEntryBtn,
                                 actionTestTag = "add_entry_button",
                                 onAction = { showAddEntryDialog = true }
                             )
                         }
                         if (eventEntries.isEmpty()) {
                             item {
-                                EmptyOperationalState(Icons.Filled.PersonAdd, "No entries yet. Tap + Entry to register competitors.")
+                                EmptyOperationalState(Icons.Filled.PersonAdd, strings.noEntriesYet)
                             }
                         } else {
                             val entryRows = eventEntries.chunked(laneColumns)
@@ -462,9 +475,9 @@ fun EventsSeedingScreen(
                                     rowEntries.forEach { entry ->
                                         val clubCode = clubsById[entry.clubId]?.code ?: "---"
                                         val competitorName = if (selectedEvent.isRelay) {
-                                            entry.relayName ?: "$clubCode Relay"
+                                            entry.relayName ?: "$clubCode"
                                         } else {
-                                            swimmersById[entry.swimmerId]?.fullName ?: "Unknown Swimmer"
+                                            swimmersById[entry.swimmerId]?.fullName ?: "---"
                                         }
                                         GlassCard(
                                             modifier = Modifier.weight(1f),
@@ -493,18 +506,18 @@ fun EventsSeedingScreen(
                                                             if (entry.isExhibition) Text("EXH", color = AquaGold, style = MaterialTheme.typography.labelSmall)
                                                             if (entry.isTimeTrial) Text("TT", color = AquaElectricBlue, style = MaterialTheme.typography.labelSmall)
                                                             if (entry.status != EntryStatus.ACTIVE) {
-                                                                Text(entry.status.shortCode, color = AquaCoral, style = MaterialTheme.typography.labelSmall)
+                                                                Text(strings.entryStatusShort(entry.status), color = AquaCoral, style = MaterialTheme.typography.labelSmall)
                                                             }
                                                         }
                                                         if (selectedEvent.isRelay && entry.relayLegSwimmerIds.isNotEmpty()) {
                                                             val legs = entry.relayLegSwimmerIds.mapIndexed { i, id ->
-                                                                "${i + 1}) ${swimmersById[id]?.lastName ?: "TBD"}"
+                                                                "${i + 1}) ${swimmersById[id]?.lastName ?: "?"}"
                                                             }.joinToString("  ")
                                                             Text(legs, color = AquaTextSecondary, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                                         }
                                                     }
                                                     Spacer(Modifier.width(6.dp))
-                                                    TimeDisplayPill(timeMs = entry.effectiveSeedTimeMs, label = "SEED")
+                                                    TimeDisplayPill(timeMs = entry.effectiveSeedTimeMs, label = strings.seedShortLabel.trimEnd(':'))
                                                 }
 
                                                 @OptIn(ExperimentalLayoutApi::class)
@@ -517,32 +530,32 @@ fun EventsSeedingScreen(
                                                         onClick = { editingSeedEntry = entry },
                                                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
                                                     ) {
-                                                        Text("Edit Seed", style = MaterialTheme.typography.labelMedium)
+                                                        Text(strings.editSeedBtn, style = MaterialTheme.typography.labelMedium)
                                                     }
                                                     if (selectedEvent.isRelay) {
                                                         OutlinedButton(
                                                             onClick = { editingRelayEntry = entry },
                                                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
                                                         ) {
-                                                            Text("Lineup", style = MaterialTheme.typography.labelMedium)
+                                                            Text(strings.lineupBtn, style = MaterialTheme.typography.labelMedium)
                                                         }
                                                     }
                                                     if (entry.status == EntryStatus.ACTIVE) {
                                                         TextButton(
                                                             onClick = { viewModel.setEntryStatus(entry.id, EntryStatus.SCRATCHED) }
                                                         ) {
-                                                            Text("Scratch", color = AquaCoral, style = MaterialTheme.typography.labelMedium)
+                                                            Text(strings.scratchBtn, color = AquaCoral, style = MaterialTheme.typography.labelMedium)
                                                         }
                                                         TextButton(
                                                             onClick = { viewModel.setEntryStatus(entry.id, EntryStatus.NO_SHOW) }
                                                         ) {
-                                                            Text("NS", color = AquaAmber, style = MaterialTheme.typography.labelMedium)
+                                                            Text(strings.entryStatusShort(EntryStatus.NO_SHOW), color = AquaAmber, style = MaterialTheme.typography.labelMedium)
                                                         }
                                                     } else {
                                                         TextButton(
                                                             onClick = { viewModel.setEntryStatus(entry.id, EntryStatus.ACTIVE) }
                                                         ) {
-                                                            Text("Restore", color = AquaEmerald, style = MaterialTheme.typography.labelMedium)
+                                                            Text(strings.restoreBtn, color = AquaEmerald, style = MaterialTheme.typography.labelMedium)
                                                         }
                                                     }
                                                 }
@@ -616,40 +629,48 @@ private fun AddIndividualEntryDialog(
     onDismiss: () -> Unit,
     onAdd: (String, String, Boolean, Boolean) -> Unit
 ) {
+    val strings = LocalAppStrings.current
     var selectedSwimmerId by remember { mutableStateOf(swimmers.firstOrNull()?.id ?: "") }
-    var timeRaw by remember { mutableStateOf("NT") }
+    var timeRaw by remember { mutableStateOf("") }
     var isExh by remember { mutableStateOf(false) }
     var isTt by remember { mutableStateOf(false) }
 
     Dialog(onDismissRequest = onDismiss) {
         GlassCard(elevated = true, accentBorder = AquaCyan) {
             Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Add Swimmer Entry", color = AquaTextPrimary, style = MaterialTheme.typography.titleLarge)
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(swimmers, key = { it.id }) { sw ->
-                        val code = clubsById[sw.clubId]?.code ?: ""
-                        FilterChip(
-                            selected = selectedSwimmerId == sw.id,
-                            onClick = { selectedSwimmerId = sw.id },
-                            label = { Text("${sw.lastName} ($code)") }
-                        )
+                Text(strings.addSwimmerEntryTitle, color = AquaTextPrimary, style = MaterialTheme.typography.titleLarge)
+                if (swimmers.isEmpty()) {
+                    Text(strings.noSwimmersYet, color = AquaTextSecondary, style = MaterialTheme.typography.bodySmall)
+                } else {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(swimmers, key = { it.id }) { sw ->
+                            val code = clubsById[sw.clubId]?.code ?: ""
+                            FilterChip(
+                                selected = selectedSwimmerId == sw.id,
+                                onClick = { selectedSwimmerId = sw.id },
+                                label = { Text("${sw.lastName} ($code)") }
+                            )
+                        }
                     }
                 }
                 OutlinedTextField(
                     value = timeRaw,
                     onValueChange = { timeRaw = it },
-                    label = { Text("Entry Time (mm:ss.cc, ss.cc, or NT)") },
+                    label = { Text(strings.entryTimeHint) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = isExh, onClick = { isExh = !isExh }, label = { Text("Exhibition") })
-                    FilterChip(selected = isTt, onClick = { isTt = !isTt }, label = { Text("Time Trial") })
+                    FilterChip(selected = isExh, onClick = { isExh = !isExh }, label = { Text(strings.exhibitionLabel) })
+                    FilterChip(selected = isTt, onClick = { isTt = !isTt }, label = { Text(strings.timeTrialLabel) })
                 }
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = onDismiss) { Text("Cancel") }
+                    TextButton(onClick = onDismiss) { Text(strings.cancel) }
                     Spacer(Modifier.width(8.dp))
-                    Button(onClick = { onAdd(selectedSwimmerId, timeRaw, isExh, isTt) }) { Text("Add Entry") }
+                    Button(
+                        enabled = selectedSwimmerId.isNotBlank(),
+                        onClick = { onAdd(selectedSwimmerId, timeRaw, isExh, isTt) }
+                    ) { Text(strings.addEntryBtn) }
                 }
             }
         }
@@ -663,39 +684,45 @@ private fun AddRelayEntryDialog(
     onDismiss: () -> Unit,
     onAdd: (String, String, List<String>, String, Boolean) -> Unit
 ) {
+    val strings = LocalAppStrings.current
     var clubId by remember { mutableStateOf(clubs.firstOrNull()?.id ?: "") }
-    var relayName by remember { mutableStateOf("AQUA B") }
-    var timeRaw by remember { mutableStateOf("1:48.50") }
+    var relayName by remember { mutableStateOf(clubs.firstOrNull()?.let { "${it.code} A" } ?: "") }
+    var timeRaw by remember { mutableStateOf("") }
     var isExh by remember { mutableStateOf(false) }
 
     Dialog(onDismissRequest = onDismiss) {
         GlassCard(elevated = true, accentBorder = AquaCyan) {
             Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Add Relay Team Entry", color = AquaTextPrimary, style = MaterialTheme.typography.titleLarge)
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(clubs, key = { it.id }) { c ->
-                        FilterChip(
-                            selected = clubId == c.id,
-                            onClick = {
-                                clubId = c.id
-                                relayName = "${c.code} A"
-                            },
-                            label = { Text(c.code) }
-                        )
+                Text(strings.addRelayEntryTitle, color = AquaTextPrimary, style = MaterialTheme.typography.titleLarge)
+                if (clubs.isEmpty()) {
+                    Text(strings.noClubsYet, color = AquaTextSecondary, style = MaterialTheme.typography.bodySmall)
+                } else {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(clubs, key = { it.id }) { c ->
+                            FilterChip(
+                                selected = clubId == c.id,
+                                onClick = {
+                                    clubId = c.id
+                                    relayName = "${c.code} A"
+                                },
+                                label = { Text(c.code) }
+                            )
+                        }
                     }
                 }
-                OutlinedTextField(value = relayName, onValueChange = { relayName = it }, label = { Text("Relay Label (e.g. AQUA A)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = timeRaw, onValueChange = { timeRaw = it }, label = { Text("Entry Time (mm:ss.cc or NT)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                FilterChip(selected = isExh, onClick = { isExh = !isExh }, label = { Text("Exhibition") })
+                OutlinedTextField(value = relayName, onValueChange = { relayName = it }, label = { Text(strings.relayLabelInput) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = timeRaw, onValueChange = { timeRaw = it }, label = { Text(strings.entryTimeHint) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                FilterChip(selected = isExh, onClick = { isExh = !isExh }, label = { Text(strings.exhibitionLabel) })
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = onDismiss) { Text("Cancel") }
+                    TextButton(onClick = onDismiss) { Text(strings.cancel) }
                     Spacer(Modifier.width(8.dp))
                     Button(
+                        enabled = clubId.isNotBlank(),
                         onClick = {
                             val defaultLegs = swimmers.filter { it.clubId == clubId }.take(4).map { it.id }
                             onAdd(clubId, relayName, defaultLegs, timeRaw, isExh)
                         }
-                    ) { Text("Add Relay") }
+                    ) { Text(strings.addRelayBtn) }
                 }
             }
         }
@@ -708,6 +735,7 @@ private fun EditEntrySeedDialog(
     onDismiss: () -> Unit,
     onSave: (String, Boolean, Boolean) -> Unit
 ) {
+    val strings = LocalAppStrings.current
     var timeRaw by remember { mutableStateOf(TimeFormatters.formatSwimTime(entry.effectiveSeedTimeMs)) }
     var isExh by remember { mutableStateOf(entry.isExhibition) }
     var isTt by remember { mutableStateOf(entry.isTimeTrial) }
@@ -715,16 +743,16 @@ private fun EditEntrySeedDialog(
     Dialog(onDismissRequest = onDismiss) {
         GlassCard(elevated = true, accentBorder = AquaCyan) {
             Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Edit Seed Time & Flags", color = AquaTextPrimary, style = MaterialTheme.typography.titleLarge)
-                OutlinedTextField(value = timeRaw, onValueChange = { timeRaw = it }, label = { Text("Seed Time (mm:ss.cc or NT)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Text(strings.editSeedDialogTitle, color = AquaTextPrimary, style = MaterialTheme.typography.titleLarge)
+                OutlinedTextField(value = timeRaw, onValueChange = { timeRaw = it }, label = { Text(strings.seedTimeInput) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = isExh, onClick = { isExh = !isExh }, label = { Text("Exhibition") })
-                    FilterChip(selected = isTt, onClick = { isTt = !isTt }, label = { Text("Time Trial") })
+                    FilterChip(selected = isExh, onClick = { isExh = !isExh }, label = { Text(strings.exhibitionLabel) })
+                    FilterChip(selected = isTt, onClick = { isTt = !isTt }, label = { Text(strings.timeTrialLabel) })
                 }
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = onDismiss) { Text("Cancel") }
+                    TextButton(onClick = onDismiss) { Text(strings.cancel) }
                     Spacer(Modifier.width(8.dp))
-                    Button(onClick = { onSave(timeRaw, isExh, isTt) }) { Text("Save") }
+                    Button(onClick = { onSave(timeRaw, isExh, isTt) }) { Text(strings.save) }
                 }
             }
         }
@@ -738,6 +766,7 @@ private fun RelayLineupDialog(
     onDismiss: () -> Unit,
     onSave: (List<String>) -> Unit
 ) {
+    val strings = LocalAppStrings.current
     var leg1 by remember { mutableStateOf(entry.relayLegSwimmerIds.getOrNull(0) ?: clubSwimmers.getOrNull(0)?.id ?: "") }
     var leg2 by remember { mutableStateOf(entry.relayLegSwimmerIds.getOrNull(1) ?: clubSwimmers.getOrNull(1)?.id ?: "") }
     var leg3 by remember { mutableStateOf(entry.relayLegSwimmerIds.getOrNull(2) ?: clubSwimmers.getOrNull(2)?.id ?: "") }
@@ -746,12 +775,12 @@ private fun RelayLineupDialog(
     Dialog(onDismissRequest = onDismiss) {
         GlassCard(elevated = true, accentBorder = AquaCyan) {
             Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Relay Lineup: ${entry.relayName ?: "Relay"}", color = AquaTextPrimary, style = MaterialTheme.typography.titleLarge)
+                Text("${strings.relayLineupTitle} ${entry.relayName ?: strings.addRelayBtn}", color = AquaTextPrimary, style = MaterialTheme.typography.titleLarge)
                 val legs = listOf(
-                    "Leg 1" to Pair(leg1) { v: String -> leg1 = v },
-                    "Leg 2" to Pair(leg2) { v: String -> leg2 = v },
-                    "Leg 3" to Pair(leg3) { v: String -> leg3 = v },
-                    "Leg 4" to Pair(leg4) { v: String -> leg4 = v }
+                    "${strings.legPrefix} 1" to Pair(leg1) { v: String -> leg1 = v },
+                    "${strings.legPrefix} 2" to Pair(leg2) { v: String -> leg2 = v },
+                    "${strings.legPrefix} 3" to Pair(leg3) { v: String -> leg3 = v },
+                    "${strings.legPrefix} 4" to Pair(leg4) { v: String -> leg4 = v }
                 )
                 legs.forEach { (label, statePair) ->
                     Text(label, color = AquaTextSecondary, style = MaterialTheme.typography.labelMedium)
@@ -766,10 +795,10 @@ private fun RelayLineupDialog(
                     }
                 }
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = onDismiss) { Text("Cancel") }
+                    TextButton(onClick = onDismiss) { Text(strings.cancel) }
                     Spacer(Modifier.width(8.dp))
                     Button(onClick = { onSave(listOf(leg1, leg2, leg3, leg4).filter { it.isNotBlank() }) }) {
-                        Text("Save Lineup")
+                        Text(strings.saveLineupBtn)
                     }
                 }
             }

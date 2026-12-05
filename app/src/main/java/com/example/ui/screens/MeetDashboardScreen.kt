@@ -25,16 +25,24 @@ import com.example.engine.AppUpdateChecker
 import com.example.engine.AppUpdateStatus
 import com.example.model.*
 import com.example.ui.components.*
+import com.example.ui.i18n.*
 import com.example.ui.theme.*
 import com.example.util.TimeFormatters
 import com.example.viewmodel.MeetUiState
 import com.example.viewmodel.MeetViewModel
 
-private enum class DashboardTab(val label: String) {
-    SESSIONS_EVENTS("Sessions & Events"),
-    CLUBS("Clubs"),
-    SWIMMERS("Swimmers"),
-    MEET_SETUP("Meet Setup")
+private enum class DashboardTab {
+    SESSIONS_EVENTS,
+    CLUBS,
+    SWIMMERS,
+    MEET_SETUP;
+
+    fun label(strings: AppStrings): String = when (this) {
+        SESSIONS_EVENTS -> strings.tabSessionsEvents
+        CLUBS -> strings.tabClubs
+        SWIMMERS -> strings.tabSwimmers
+        MEET_SETUP -> strings.tabMeetSetup
+    }
 }
 
 @Composable
@@ -46,6 +54,8 @@ fun MeetDashboardScreen(
     modifier: Modifier = Modifier
 ) {
     val dimens = LocalAdaptiveDimens.current
+    val strings = LocalAppStrings.current
+    val isAr = strings.language == AppLanguage.ARABIC
     val context = LocalContext.current
     var activeTab by remember { mutableStateOf(DashboardTab.SESSIONS_EVENTS) }
     var showNewMeetDialog by remember { mutableStateOf(false) }
@@ -88,90 +98,137 @@ fun MeetDashboardScreen(
                         modifier = Modifier.padding(dimens.cardPadding + 2.dp),
                         verticalArrangement = Arrangement.spacedBy(dimens.spaceSm)
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.Top
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                @OptIn(ExperimentalLayoutApi::class)
-                                FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Surface(
-                                        color = AquaCyanContainer.copy(alpha = 0.85f),
-                                        shape = RoundedCornerShape(6.dp)
+                        if (!uiState.hasActiveMeet) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(
+                                        text = strings.noMeetTitle,
+                                        color = AquaTextPrimary,
+                                        style = MaterialTheme.typography.headlineSmall,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = strings.noMeetSubtitle,
+                                        color = AquaTextSecondary,
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                }
+                            }
+                            Button(
+                                onClick = { showNewMeetDialog = true },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("create_meet_button")
+                            ) {
+                                Icon(Icons.Filled.AddCircleOutline, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text(strings.createMeetBtn)
+                            }
+                        } else {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.Top
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    @OptIn(ExperimentalLayoutApi::class)
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
                                     ) {
-                                        Text(
-                                            text = ws.meet.course.label,
-                                            color = AquaCyan,
-                                            style = TabularTimeStyle.copy(
-                                                fontSize = MaterialTheme.typography.labelSmall.fontSize,
-                                                fontWeight = FontWeight.Bold
-                                            ),
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                        )
+                                        Surface(
+                                            color = AquaCyanContainer.copy(alpha = 0.85f),
+                                            shape = RoundedCornerShape(6.dp)
+                                        ) {
+                                            Text(
+                                                text = strings.courseLabel(ws.meet.course),
+                                                color = AquaCyan,
+                                                style = TabularTimeStyle.copy(
+                                                    fontSize = MaterialTheme.typography.labelSmall.fontSize,
+                                                    fontWeight = FontWeight.Bold
+                                                ),
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                            )
+                                        }
+                                        Surface(
+                                            color = AquaSurfaceHigh.copy(alpha = 0.85f),
+                                            shape = RoundedCornerShape(6.dp)
+                                        ) {
+                                            Text(
+                                                text = "${ws.meet.laneCount} ${strings.lanesLabel}",
+                                                color = AquaTextSecondary,
+                                                style = TabularTimeStyle.copy(fontSize = MaterialTheme.typography.labelSmall.fontSize),
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                            )
+                                        }
+                                        Surface(
+                                            color = AquaBlueContainer.copy(alpha = 0.85f),
+                                            shape = RoundedCornerShape(6.dp)
+                                        ) {
+                                            Text(
+                                                text = strings.rulesetLabel(ws.meet.ruleset),
+                                                color = AquaElectricBlue,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                            )
+                                        }
                                     }
-                                    Surface(
-                                        color = AquaSurfaceHigh.copy(alpha = 0.85f),
-                                        shape = RoundedCornerShape(6.dp)
-                                    ) {
+                                    Spacer(Modifier.height(6.dp))
+                                    Text(
+                                        text = ws.meet.name,
+                                        color = AquaTextPrimary,
+                                        style = MaterialTheme.typography.headlineMedium
+                                    )
+                                    val locationParts = listOf(ws.meet.venue, ws.meet.city)
+                                        .filter { it.isNotBlank() }
+                                        .joinToString(", ")
+                                    val datePart = listOf(ws.meet.startDateIso, ws.meet.endDateIso)
+                                        .filter { it.isNotBlank() }
+                                        .distinct()
+                                        .joinToString(" — ")
+                                    val subtitleText = listOf(locationParts, datePart)
+                                        .filter { it.isNotBlank() }
+                                        .joinToString(" • ")
+                                    if (subtitleText.isNotBlank()) {
                                         Text(
-                                            text = "${ws.meet.laneCount} LANES",
+                                            text = subtitleText,
                                             color = AquaTextSecondary,
-                                            style = TabularTimeStyle.copy(fontSize = MaterialTheme.typography.labelSmall.fontSize),
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                            style = MaterialTheme.typography.bodySmall
                                         )
                                     }
-                                    Surface(
-                                        color = AquaBlueContainer.copy(alpha = 0.85f),
-                                        shape = RoundedCornerShape(6.dp)
-                                    ) {
+                                    if (ws.meet.ageCutoffDateIso.isNotBlank()) {
                                         Text(
-                                            text = ws.meet.ruleset.label,
-                                            color = AquaElectricBlue,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                            text = "${strings.ageCutoffLabel} ${ws.meet.ageCutoffDateIso}",
+                                            color = AquaTextMuted,
+                                            style = MaterialTheme.typography.bodySmall
                                         )
                                     }
                                 }
-                                Spacer(Modifier.height(6.dp))
-                                Text(
-                                    text = ws.meet.name,
-                                    color = AquaTextPrimary,
-                                    style = MaterialTheme.typography.headlineMedium
-                                )
-                                Text(
-                                    text = "${ws.meet.venue}, ${ws.meet.city} • ${ws.meet.startDateIso} to ${ws.meet.endDateIso}",
-                                    color = AquaTextSecondary,
-                                    style = MaterialTheme.typography.bodySmall
-                                )
-                                Text(
-                                    text = "Age Cutoff: ${ws.meet.ageCutoffDateIso}",
-                                    color = AquaTextMuted,
-                                    style = MaterialTheme.typography.bodySmall
-                                )
+                                FilledTonalIconButton(
+                                    onClick = { showNewMeetDialog = true },
+                                    modifier = Modifier.testTag("create_meet_button")
+                                ) {
+                                    Icon(Icons.Filled.AddCircleOutline, contentDescription = strings.createNewMeetTitle, tint = AquaCyan)
+                                }
                             }
-                            FilledTonalIconButton(
-                                onClick = { showNewMeetDialog = true },
-                                modifier = Modifier.testTag("create_meet_button")
-                            ) {
-                                Icon(Icons.Filled.AddCircleOutline, contentDescription = "Create New Meet", tint = AquaCyan)
-                            }
-                        }
 
-                        if (uiState.allMeets.size > 1) {
-                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                items(uiState.allMeets, key = { it.meet.id }) { m ->
-                                    val selected = m.meet.id == ws.meet.id
-                                    FilterChip(
-                                        selected = selected,
-                                        onClick = { viewModel.selectMeet(m.meet.id) },
-                                        label = { Text(m.meet.name, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                                    )
+                            if (uiState.allMeets.size > 1) {
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    items(uiState.allMeets, key = { it.meet.id }) { m ->
+                                        val selected = m.meet.id == ws.meet.id
+                                        FilterChip(
+                                            selected = selected,
+                                            onClick = { viewModel.selectMeet(m.meet.id) },
+                                            label = { Text(m.meet.name, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -197,18 +254,18 @@ fun MeetDashboardScreen(
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.NewReleases,
-                                contentDescription = "Update Available",
+                                contentDescription = strings.updateBannerTitle,
                                 tint = AquaGold
                             )
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "Update ${availableUpdate.latestRelease.tagName} Available",
+                                    text = "${strings.updateBannerTitle} (${availableUpdate.latestRelease.tagName})",
                                     color = AquaGold,
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text(
-                                    text = "Current v${availableUpdate.currentVersion} • Download signed APK from GitHub Releases",
+                                    text = "v${availableUpdate.currentVersion} • ${strings.updateBannerSubtitle}",
                                     color = AquaTextSecondary,
                                     style = MaterialTheme.typography.bodySmall,
                                     maxLines = 2,
@@ -231,7 +288,7 @@ fun MeetDashboardScreen(
                             ) {
                                 Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text("Update")
+                                Text(strings.updateBtn)
                             }
                         }
                     }
@@ -241,10 +298,10 @@ fun MeetDashboardScreen(
             // Responsive KPI Metrics Grid (1 col on tiny screens, 2 cols on phones, 4 cols on tablets)
             item {
                 val metricItems = listOf(
-                    Triple("Events", "${ws.events.size}", "$officialCount official • $inProgressCount live") to (Icons.Filled.Pool to AquaCyan),
-                    Triple("Swimmers", "${ws.swimmers.size}", "${ws.clubs.size} clubs competing") to (Icons.Filled.Groups to AquaEmerald),
-                    Triple("Entries", "${ws.entries.size}", "${ws.entries.count { it.swimmerId == null }} relays") to (Icons.Filled.FormatListNumbered to AquaElectricBlue),
-                    Triple("Records", "${ws.records.size}", "${ws.sessions.size} meet sessions") to (Icons.Filled.EmojiEvents to AquaGold)
+                    Triple(strings.kpiEvents, "${ws.events.size}", "$officialCount ${strings.officialLabel} • $inProgressCount ${strings.liveLabel}") to (Icons.Filled.Pool to AquaCyan),
+                    Triple(strings.kpiSwimmers, "${ws.swimmers.size}", "${ws.clubs.size} ${strings.clubsCompetingSuffix}") to (Icons.Filled.Groups to AquaEmerald),
+                    Triple(strings.kpiEntries, "${ws.entries.size}", "${ws.entries.count { it.swimmerId == null }} ${strings.relaysLabel}") to (Icons.Filled.FormatListNumbered to AquaElectricBlue),
+                    Triple(strings.kpiRecords, "${ws.records.size}", "${ws.sessions.size} ${strings.sessionsLabel}") to (Icons.Filled.EmojiEvents to AquaGold)
                 )
                 AdaptiveRowPairs(
                     itemsList = metricItems,
@@ -271,7 +328,7 @@ fun MeetDashboardScreen(
                         FilterChip(
                             selected = selected,
                             onClick = { activeTab = tab },
-                            label = { Text(tab.label) },
+                            label = { Text(tab.label(strings)) },
                             modifier = Modifier.testTag("dashboard_tab_${tab.name.lowercase()}"),
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = AquaCyanContainer,
@@ -286,11 +343,13 @@ fun MeetDashboardScreen(
                 DashboardTab.SESSIONS_EVENTS -> {
                     item {
                         SectionHeaderRow(
-                            title = "Sessions (${ws.sessions.size})",
-                            subtitle = "Tap a session to filter events below",
-                            actionLabel = "Session",
+                            title = "${strings.sessionsCountTitle} (${ws.sessions.size})",
+                            subtitle = strings.tapSessionSubtitle,
+                            actionLabel = strings.addSessionBtn,
                             actionTestTag = "add_session_button",
-                            onAction = { showAddSessionDialog = true }
+                            onAction = {
+                                if (uiState.hasActiveMeet) showAddSessionDialog = true else showNewMeetDialog = true
+                            }
                         )
                     }
                     item {
@@ -299,25 +358,31 @@ fun MeetDashboardScreen(
                                 FilterChip(
                                     selected = uiState.selectedSessionId == null,
                                     onClick = { viewModel.selectSessionFilter(null) },
-                                    label = { Text("All Sessions") }
+                                    label = { Text(strings.allSessionsChip) }
                                 )
                             }
                             items(ws.sessions.sortedBy { it.sessionNumber }, key = { it.id }) { session ->
                                 FilterChip(
                                     selected = uiState.selectedSessionId == session.id,
                                     onClick = { viewModel.selectSessionFilter(session.id) },
-                                    label = { Text("S${session.sessionNumber}: ${session.name} (${session.startTime})") }
+                                    label = {
+                                        val prefix = if (isAr) "ج${session.sessionNumber}" else "S${session.sessionNumber}"
+                                        val timeSuffix = session.startTime.takeIf { it.isNotBlank() }?.let { " ($it)" } ?: ""
+                                        Text("$prefix: ${session.name}$timeSuffix")
+                                    }
                                 )
                             }
                         }
                     }
                     item {
                         SectionHeaderRow(
-                            title = "Events Schedule",
-                            subtitle = "Manage formats, seeding readiness, and poolside execution",
-                            actionLabel = "Event",
+                            title = strings.eventsScheduleTitle,
+                            subtitle = strings.eventsScheduleSubtitle,
+                            actionLabel = strings.addEventBtn,
                             actionTestTag = "add_event_button",
-                            onAction = { showAddEventDialog = true }
+                            onAction = {
+                                if (uiState.hasActiveMeet) showAddEventDialog = true else showNewMeetDialog = true
+                            }
                         )
                     }
                     val filteredEvents = ws.events
@@ -327,7 +392,7 @@ fun MeetDashboardScreen(
                         item {
                             EmptyOperationalState(
                                 icon = Icons.Filled.EventNote,
-                                message = "No events in this session yet. Tap + Event to add one."
+                                message = strings.noEventsInSession
                             )
                         }
                     } else {
@@ -362,57 +427,68 @@ fun MeetDashboardScreen(
                 DashboardTab.CLUBS -> {
                     item {
                         SectionHeaderRow(
-                            title = "Participating Clubs (${ws.clubs.size})",
-                            subtitle = "Team codes, regions, and registered athletes",
-                            actionLabel = "Club",
+                            title = "${strings.participatingClubs} (${ws.clubs.size})",
+                            subtitle = strings.clubsSubtitle,
+                            actionLabel = strings.addClubBtn,
                             actionTestTag = "add_club_button",
-                            onAction = { showAddClubDialog = true }
+                            onAction = {
+                                if (uiState.hasActiveMeet) showAddClubDialog = true else showNewMeetDialog = true
+                            }
                         )
                     }
-                    val clubRows = ws.clubs.chunked(cardColumns)
-                    items(clubRows, key = { row -> row.joinToString("_") { it.id } }) { rowClubs ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(dimens.spaceSm)
-                        ) {
-                            rowClubs.forEach { club ->
-                                val athleteCount = ws.swimmers.count { it.clubId == club.id }
-                                val entryCount = ws.entries.count { it.clubId == club.id }
-                                GlassCard(modifier = Modifier.weight(1f)) {
-                                    Row(
-                                        modifier = Modifier.padding(dimens.cardPadding),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(dimens.spaceMd)
-                                    ) {
-                                        Surface(
-                                            color = AquaCyanContainer.copy(alpha = 0.85f),
-                                            shape = RoundedCornerShape(8.dp)
+                    if (ws.clubs.isEmpty()) {
+                        item {
+                            EmptyOperationalState(Icons.Filled.Groups, strings.noClubsYet)
+                        }
+                    } else {
+                        val clubRows = ws.clubs.chunked(cardColumns)
+                        items(clubRows, key = { row -> row.joinToString("_") { it.id } }) { rowClubs ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(dimens.spaceSm)
+                            ) {
+                                rowClubs.forEach { club ->
+                                    val athleteCount = ws.swimmers.count { it.clubId == club.id }
+                                    val entryCount = ws.entries.count { it.clubId == club.id }
+                                    GlassCard(modifier = Modifier.weight(1f)) {
+                                        Row(
+                                            modifier = Modifier.padding(dimens.cardPadding),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(dimens.spaceMd)
                                         ) {
-                                            Text(
-                                                text = club.code,
-                                                color = AquaCyan,
-                                                style = TabularTimeStyle.copy(
-                                                    fontSize = dimens.timePillSp,
-                                                    fontWeight = FontWeight.Bold
-                                                ),
-                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                                            )
-                                        }
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(club.name, color = AquaTextPrimary, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                            Text(
-                                                "${club.region} • ${club.country} • $athleteCount swimmers • $entryCount entries",
-                                                color = AquaTextSecondary,
-                                                style = MaterialTheme.typography.bodySmall,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
+                                            Surface(
+                                                color = AquaCyanContainer.copy(alpha = 0.85f),
+                                                shape = RoundedCornerShape(8.dp)
+                                            ) {
+                                                Text(
+                                                    text = club.code,
+                                                    color = AquaCyan,
+                                                    style = TabularTimeStyle.copy(
+                                                        fontSize = dimens.timePillSp,
+                                                        fontWeight = FontWeight.Bold
+                                                    ),
+                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                                )
+                                            }
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(club.name, color = AquaTextPrimary, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                val geo = listOf(club.region, club.country).filter { it.isNotBlank() }.joinToString(" • ")
+                                                val counts = if (isAr) "$athleteCount سباح • $entryCount مشاركة" else "$athleteCount swimmers • $entryCount entries"
+                                                val statsText = listOf(geo, counts).filter { it.isNotBlank() }.joinToString(" • ")
+                                                Text(
+                                                    statsText,
+                                                    color = AquaTextSecondary,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
                                         }
                                     }
                                 }
-                            }
-                            repeat(cardColumns - rowClubs.size) {
-                                Spacer(Modifier.weight(1f))
+                                repeat(cardColumns - rowClubs.size) {
+                                    Spacer(Modifier.weight(1f))
+                                }
                             }
                         }
                     }
@@ -421,75 +497,100 @@ fun MeetDashboardScreen(
                 DashboardTab.SWIMMERS -> {
                     item {
                         SectionHeaderRow(
-                            title = "Swimmer Roster (${ws.swimmers.size})",
-                            subtitle = "Ages auto-calculated as of ${ws.meet.ageCutoffDateIso}",
-                            actionLabel = "Swimmer",
+                            title = "${strings.swimmerRoster} (${ws.swimmers.size})",
+                            subtitle = if (ws.meet.ageCutoffDateIso.isNotBlank()) "${strings.swimmersSubtitlePrefix} ${ws.meet.ageCutoffDateIso}" else null,
+                            actionLabel = strings.addSwimmerBtn,
                             actionTestTag = "add_swimmer_button",
-                            onAction = { showAddSwimmerDialog = true }
+                            onAction = {
+                                if (uiState.hasActiveMeet) showAddSwimmerDialog = true else showNewMeetDialog = true
+                            }
                         )
                     }
-                    val clubsById = ws.clubs.associateBy { it.id }
-                    val swimmerRows = ws.swimmers.chunked(cardColumns)
-                    items(swimmerRows, key = { row -> row.joinToString("_") { it.id } }) { rowSwimmers ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(dimens.spaceSm)
-                        ) {
-                            rowSwimmers.forEach { swimmer ->
-                                val club = clubsById[swimmer.clubId]
-                                val age = TimeFormatters.calculateAgeOnDate(swimmer.birthDateIso, ws.meet.ageCutoffDateIso)
-                                val ageGroup = TimeFormatters.ageGroupCodeForAge(age)
-                                GlassCard(modifier = Modifier.weight(1f)) {
-                                    Row(
-                                        modifier = Modifier.padding(dimens.cardPadding),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(dimens.spaceSm)
-                                    ) {
-                                        Surface(
-                                            color = AquaSurfaceHigh.copy(alpha = 0.85f),
-                                            shape = RoundedCornerShape(6.dp)
+                    if (ws.swimmers.isEmpty()) {
+                        item {
+                            EmptyOperationalState(Icons.Filled.PersonOutline, strings.noSwimmersYet)
+                        }
+                    } else {
+                        val clubsById = ws.clubs.associateBy { it.id }
+                        val swimmerRows = ws.swimmers.chunked(cardColumns)
+                        items(swimmerRows, key = { row -> row.joinToString("_") { it.id } }) { rowSwimmers ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(dimens.spaceSm)
+                            ) {
+                                rowSwimmers.forEach { swimmer ->
+                                    val club = clubsById[swimmer.clubId]
+                                    GlassCard(modifier = Modifier.weight(1f)) {
+                                        Row(
+                                            modifier = Modifier.padding(dimens.cardPadding),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(dimens.spaceSm)
                                         ) {
-                                            Text(
-                                                text = club?.code ?: "---",
-                                                color = AquaElectricBlue,
-                                                style = TabularTimeStyle.copy(
-                                                    fontSize = MaterialTheme.typography.labelMedium.fontSize,
-                                                    fontWeight = FontWeight.Bold
-                                                ),
-                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                            )
-                                        }
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = "${swimmer.fullName} (${swimmer.gender.shortCode})",
-                                                color = AquaTextPrimary,
-                                                style = MaterialTheme.typography.titleSmall,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                            Text(
-                                                text = "DOB: ${swimmer.birthDateIso} • Age $age ($ageGroup) • ${swimmer.licenseId}",
-                                                color = AquaTextSecondary,
-                                                style = MaterialTheme.typography.bodySmall,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
+                                            Surface(
+                                                color = AquaSurfaceHigh.copy(alpha = 0.85f),
+                                                shape = RoundedCornerShape(6.dp)
+                                            ) {
+                                                Text(
+                                                    text = club?.code ?: "---",
+                                                    color = AquaElectricBlue,
+                                                    style = TabularTimeStyle.copy(
+                                                        fontSize = MaterialTheme.typography.labelMedium.fontSize,
+                                                        fontWeight = FontWeight.Bold
+                                                    ),
+                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                                )
+                                            }
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = "${swimmer.fullName} (${strings.genderLabel(swimmer.gender)})",
+                                                    color = AquaTextPrimary,
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                val details = buildList {
+                                                    if (swimmer.birthDateIso.isNotBlank()) {
+                                                        val age = TimeFormatters.calculateAgeOnDate(swimmer.birthDateIso, ws.meet.ageCutoffDateIso)
+                                                        val ageGroup = TimeFormatters.ageGroupCodeForAge(age)
+                                                        add(
+                                                            if (isAr) "الميلاد: ${swimmer.birthDateIso} • العمر $age ($ageGroup)"
+                                                            else "DOB: ${swimmer.birthDateIso} • Age $age ($ageGroup)"
+                                                        )
+                                                    }
+                                                    if (swimmer.licenseId.isNotBlank()) add(swimmer.licenseId)
+                                                }.joinToString(" • ")
+                                                if (details.isNotBlank()) {
+                                                    Text(
+                                                        text = details,
+                                                        color = AquaTextSecondary,
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
                                 }
-                            }
-                            repeat(cardColumns - rowSwimmers.size) {
-                                Spacer(Modifier.weight(1f))
+                                repeat(cardColumns - rowSwimmers.size) {
+                                    Spacer(Modifier.weight(1f))
+                                }
                             }
                         }
                     }
                 }
 
                 DashboardTab.MEET_SETUP -> {
-                    item {
-                        MeetSetupEditorCard(ws.meet, onSave = { name, venue, city, start, cutoff, course, ruleset, lanes, strat ->
-                            viewModel.updateMeetDetails(name, venue, city, start, cutoff, course, ruleset, lanes, strat)
-                        })
+                    if (uiState.hasActiveMeet) {
+                        item {
+                            MeetSetupEditorCard(ws.meet, onSave = { name, venue, city, start, cutoff, course, ruleset, lanes, strat ->
+                                viewModel.updateMeetDetails(name, venue, city, start, cutoff, course, ruleset, lanes, strat)
+                            })
+                        }
+                    } else {
+                        item {
+                            EmptyOperationalState(Icons.Filled.Settings, strings.noMeetSubtitle)
+                        }
                     }
                     item {
                         AppUpdatesSetupCard(
@@ -570,6 +671,8 @@ private fun EventScheduleGlassCard(
     modifier: Modifier = Modifier
 ) {
     val dimens = LocalAdaptiveDimens.current
+    val strings = LocalAppStrings.current
+    val isAr = strings.language == AppLanguage.ARABIC
     val allLanes = event.heats.flatMap { it.lanes }
     val resultTimes = allLanes.mapNotNull { it.resultTimeMs }.sorted()
     val seedTimes = eventEntries.mapNotNull { it.effectiveSeedTimeMs }.sorted()
@@ -579,16 +682,15 @@ private fun EventScheduleGlassCard(
     val clubBadges = eventEntries
         .mapNotNull { ent -> clubs.find { it.id == ent.clubId }?.code?.firstOrNull()?.uppercaseChar() }
         .distinct()
-        .ifEmpty { listOf('L', 'F') }
         .take(4)
 
     val sparkValues = if (displayTimes.size >= 2) {
         displayTimes.take(16).map { it.toFloat() }
     } else {
-        listOf(51.4f, 49.8f, 50.3f, 48.9f, 49.2f, 47.8f)
+        listOf(0f, 0f)
     }
-    val minLabel = displayTimes.firstOrNull()?.let { TimeFormatters.formatSwimTime(it) } ?: "47.2"
-    val maxLabel = displayTimes.lastOrNull()?.let { TimeFormatters.formatSwimTime(it) } ?: "54.0"
+    val minLabel = displayTimes.firstOrNull()?.let { TimeFormatters.formatSwimTime(it) } ?: "--"
+    val maxLabel = displayTimes.lastOrNull()?.let { TimeFormatters.formatSwimTime(it) } ?: "--"
 
     GlassCard(
         modifier = modifier,
@@ -622,7 +724,7 @@ private fun EventScheduleGlassCard(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "E${event.eventNumber}",
+                            text = if (isAr) "س${event.eventNumber}" else "E${event.eventNumber}",
                             color = androidx.compose.ui.graphics.Color.White,
                             style = TabularTimeStyle.copy(
                                 fontSize = MaterialTheme.typography.labelLarge.fontSize,
@@ -632,7 +734,7 @@ private fun EventScheduleGlassCard(
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Session ${session?.sessionNumber ?: 1} • ${meet.course.label}",
+                            text = "${strings.sessionLabel} ${session?.sessionNumber ?: 1} • ${strings.courseLabel(meet.course)}",
                             color = AquaTextPrimary,
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
@@ -640,7 +742,7 @@ private fun EventScheduleGlassCard(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "${session?.dateIso ?: meet.startDateIso} at ${session?.startTime ?: "09:00"}",
+                            text = "${session?.dateIso ?: meet.startDateIso} • ${session?.startTime ?: "09:00"}",
                             color = AquaTextMuted,
                             style = MaterialTheme.typography.labelSmall,
                             maxLines = 1
@@ -671,7 +773,7 @@ private fun EventScheduleGlassCard(
 
             // Bold Event Title matching Feed activity title
             Text(
-                text = "${event.title} (${event.heatFormat.label})",
+                text = "${strings.eventTitle(event)} (${strings.heatFormatLabel(event.heatFormat)})",
                 color = AquaTextPrimary,
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
@@ -686,7 +788,7 @@ private fun EventScheduleGlassCard(
                 verticalAlignment = Alignment.Bottom
             ) {
                 Column(modifier = Modifier.weight(1.2f)) {
-                    Text("Lead Time", color = AquaTextMuted, style = MaterialTheme.typography.labelSmall)
+                    Text(strings.leadTimeLabel, color = AquaTextMuted, style = MaterialTheme.typography.labelSmall)
                     Text(
                         text = TimeFormatters.formatSwimTime(leadTimeMs),
                         color = AquaTextPrimary,
@@ -695,18 +797,18 @@ private fun EventScheduleGlassCard(
                     )
                 }
                 Column(modifier = Modifier.weight(0.9f)) {
-                    Text("Distance", color = AquaTextMuted, style = MaterialTheme.typography.labelSmall)
+                    Text(strings.distanceLabel, color = AquaTextMuted, style = MaterialTheme.typography.labelSmall)
                     Text(
-                        text = "${event.distanceMeters}m",
+                        text = if (isAr) "${event.distanceMeters}م" else "${event.distanceMeters}m",
                         color = AquaTextPrimary,
                         style = TabularTimeStyle.copy(fontSize = dimens.timePillSp, fontWeight = FontWeight.SemiBold),
                         maxLines = 1
                     )
                 }
                 Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.End) {
-                    Text("Pool Format", color = AquaTextMuted, style = MaterialTheme.typography.labelSmall)
+                    Text(strings.poolFormatLabel, color = AquaTextMuted, style = MaterialTheme.typography.labelSmall)
                     Text(
-                        text = "${event.heats.size} Heats • ${meet.laneCount}L",
+                        text = "${event.heats.size} ${strings.heatsWord} • ${meet.laneCount} ${strings.lanesLabel}",
                         color = AquaTextPrimary,
                         style = TabularTimeStyle.copy(fontSize = dimens.timePillSp, fontWeight = FontWeight.SemiBold),
                         maxLines = 1
@@ -751,13 +853,13 @@ private fun EventScheduleGlassCard(
                         }
                     }
                     Text(
-                        text = "${eventEntries.size} swimmers competing",
+                        text = "${eventEntries.size} ${strings.swimmersCompetingSuffix}",
                         color = AquaTextSecondary,
                         style = MaterialTheme.typography.labelMedium
                     )
                 }
                 Text(
-                    text = if (brokenRecordCount > 0) "$brokenRecordCount records" else "${event.heats.size} heats",
+                    text = if (brokenRecordCount > 0) "$brokenRecordCount ${strings.recordsWord}" else "${event.heats.size} ${strings.heatsWord}",
                     color = if (brokenRecordCount > 0) AquaGold else AquaTextMuted,
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = if (brokenRecordCount > 0) FontWeight.Bold else FontWeight.Normal
@@ -783,7 +885,7 @@ private fun EventScheduleGlassCard(
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(Modifier.width(6.dp))
-                    Text("Seed & Start List", color = AquaCyan, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    Text(strings.seedStartListBtn, color = AquaCyan, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 TextButton(
                     onClick = onOpenTiming,
@@ -797,10 +899,11 @@ private fun EventScheduleGlassCard(
                     )
                     Spacer(Modifier.width(6.dp))
                     Text(
-                        "Results & Timing",
+                        strings.resultsTimingBtn,
                         color = if (event.status == EventStatus.IN_PROGRESS) AquaCyan else AquaTextSecondary,
                         fontWeight = FontWeight.SemiBold,
-                        maxLines = 1
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -831,6 +934,7 @@ private fun MeetSetupEditorCard(
     onSave: (String, String, String, String, String, CourseType, MeetRuleset, Int, SeedingStrategy) -> Unit
 ) {
     val dimens = LocalAdaptiveDimens.current
+    val strings = LocalAppStrings.current
     var name by remember(meet.id) { mutableStateOf(meet.name) }
     var venue by remember(meet.id) { mutableStateOf(meet.venue) }
     var city by remember(meet.id) { mutableStateOf(meet.city) }
@@ -843,44 +947,44 @@ private fun MeetSetupEditorCard(
 
     GlassCard(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(dimens.cardPadding + 4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Meet Configuration", color = AquaTextPrimary, style = MaterialTheme.typography.titleLarge)
-            OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Meet Title") }, modifier = Modifier.fillMaxWidth())
+            Text(strings.meetSettingsTitle, color = AquaTextPrimary, style = MaterialTheme.typography.titleLarge)
+            OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text(strings.meetNameLabel) }, modifier = Modifier.fillMaxWidth())
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(value = venue, onValueChange = { venue = it }, label = { Text("Venue") }, modifier = Modifier.weight(1.3f))
-                OutlinedTextField(value = city, onValueChange = { city = it }, label = { Text("City") }, modifier = Modifier.weight(1f))
+                OutlinedTextField(value = venue, onValueChange = { venue = it }, label = { Text(strings.venueLabel) }, modifier = Modifier.weight(1.3f))
+                OutlinedTextField(value = city, onValueChange = { city = it }, label = { Text(strings.cityLabel) }, modifier = Modifier.weight(1f))
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(value = startDate, onValueChange = { startDate = it }, label = { Text("Start Date") }, modifier = Modifier.weight(1f))
-                OutlinedTextField(value = cutoffDate, onValueChange = { cutoffDate = it }, label = { Text("Age Cutoff") }, modifier = Modifier.weight(1f))
+                OutlinedTextField(value = startDate, onValueChange = { startDate = it }, label = { Text(strings.startDateLabel) }, modifier = Modifier.weight(1f))
+                OutlinedTextField(value = cutoffDate, onValueChange = { cutoffDate = it }, label = { Text(strings.ageCutoffDateLabel) }, modifier = Modifier.weight(1f))
             }
 
-            Text("Course Type", color = AquaTextSecondary, style = MaterialTheme.typography.labelMedium)
+            Text(strings.courseLabelTitle, color = AquaTextSecondary, style = MaterialTheme.typography.labelMedium)
             @OptIn(ExperimentalLayoutApi::class)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 CourseType.entries.forEach { c ->
-                    FilterChip(selected = course == c, onClick = { course = c }, label = { Text(c.label) })
+                    FilterChip(selected = course == c, onClick = { course = c }, label = { Text(strings.courseLabel(c)) })
                 }
             }
 
-            Text("Lanes", color = AquaTextSecondary, style = MaterialTheme.typography.labelMedium)
+            Text(strings.poolLanesTitle, color = AquaTextSecondary, style = MaterialTheme.typography.labelMedium)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(6, 8, 10).forEach { lc ->
-                    FilterChip(selected = laneCount == lc, onClick = { laneCount = lc }, label = { Text("$lc Lanes") })
+                    FilterChip(selected = laneCount == lc, onClick = { laneCount = lc }, label = { Text("$lc ${strings.lanesLabel}") })
                 }
             }
 
-            Text("Ruleset", color = AquaTextSecondary, style = MaterialTheme.typography.labelMedium)
+            Text(strings.rulesetLabelTitle, color = AquaTextSecondary, style = MaterialTheme.typography.labelMedium)
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(MeetRuleset.entries) { r ->
-                    FilterChip(selected = ruleset == r, onClick = { ruleset = r }, label = { Text(r.label) })
+                    FilterChip(selected = ruleset == r, onClick = { ruleset = r }, label = { Text(strings.rulesetLabel(r)) })
                 }
             }
 
-            Text("Default Seeding Rule", color = AquaTextSecondary, style = MaterialTheme.typography.labelMedium)
+            Text(strings.seedingModeTitle, color = AquaTextSecondary, style = MaterialTheme.typography.labelMedium)
             @OptIn(ExperimentalLayoutApi::class)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 SeedingStrategy.entries.forEach { s ->
-                    FilterChip(selected = strategy == s, onClick = { strategy = s }, label = { Text(s.label) })
+                    FilterChip(selected = strategy == s, onClick = { strategy = s }, label = { Text(strings.seedingStrategyLabel(s)) })
                 }
             }
 
@@ -892,7 +996,7 @@ private fun MeetSetupEditorCard(
             ) {
                 Icon(Icons.Filled.Save, contentDescription = null)
                 Spacer(Modifier.width(8.dp))
-                Text("Save Meet Settings")
+                Text(strings.saveMeetSettingsBtn)
             }
         }
     }
@@ -903,6 +1007,7 @@ private fun NewMeetDialog(
     onDismiss: () -> Unit,
     onCreate: (String, String, String, CourseType, Int, MeetRuleset) -> Unit
 ) {
+    val strings = LocalAppStrings.current
     var name by remember { mutableStateOf("") }
     var venue by remember { mutableStateOf("") }
     var city by remember { mutableStateOf("") }
@@ -913,24 +1018,24 @@ private fun NewMeetDialog(
     Dialog(onDismissRequest = onDismiss) {
         GlassCard(elevated = true, accentBorder = AquaCyan) {
             Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Create New Swimming Meet", color = AquaTextPrimary, style = MaterialTheme.typography.titleLarge)
-                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Meet Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = venue, onValueChange = { venue = it }, label = { Text("Pool / Venue") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = city, onValueChange = { city = it }, label = { Text("City") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Text(strings.createNewMeetTitle, color = AquaTextPrimary, style = MaterialTheme.typography.titleLarge)
+                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text(strings.meetNameLabel) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = venue, onValueChange = { venue = it }, label = { Text(strings.venueLabel) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = city, onValueChange = { city = it }, label = { Text(strings.cityLabel) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     CourseType.entries.forEach { c ->
-                        FilterChip(selected = course == c, onClick = { course = c }, label = { Text(c.code) })
+                        FilterChip(selected = course == c, onClick = { course = c }, label = { Text(strings.courseLabel(c)) })
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf(6, 8, 10).forEach { lc ->
-                        FilterChip(selected = lanes == lc, onClick = { lanes = lc }, label = { Text("${lc}L") })
+                        FilterChip(selected = lanes == lc, onClick = { lanes = lc }, label = { Text("$lc ${strings.lanesLabel}") })
                     }
                 }
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = onDismiss) { Text("Cancel") }
+                    TextButton(onClick = onDismiss) { Text(strings.cancel) }
                     Spacer(Modifier.width(8.dp))
-                    Button(onClick = { onCreate(name, venue, city, course, lanes, ruleset) }) { Text("Create") }
+                    Button(onClick = { onCreate(name, venue, city, course, lanes, ruleset) }) { Text(strings.create) }
                 }
             }
         }
@@ -943,25 +1048,29 @@ private fun AddSessionDialog(
     onDismiss: () -> Unit,
     onAdd: (String, String, String, String) -> Unit
 ) {
-    var name by remember { mutableStateOf("Finals Session") }
+    val strings = LocalAppStrings.current
+    var name by remember { mutableStateOf("") }
     var date by remember { mutableStateOf(defaultDate) }
-    var warmup by remember { mutableStateOf("16:30") }
-    var start by remember { mutableStateOf("17:30") }
+    var warmup by remember { mutableStateOf("") }
+    var start by remember { mutableStateOf("") }
 
     Dialog(onDismissRequest = onDismiss) {
         GlassCard(elevated = true, accentBorder = AquaCyan) {
             Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Add Meet Session", color = AquaTextPrimary, style = MaterialTheme.typography.titleLarge)
-                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Session Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = date, onValueChange = { date = it }, label = { Text("Date (yyyy-MM-dd)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Text(strings.addSessionTitle, color = AquaTextPrimary, style = MaterialTheme.typography.titleLarge)
+                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text(strings.sessionNameLabel) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = date, onValueChange = { date = it }, label = { Text(strings.dateLabel) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = warmup, onValueChange = { warmup = it }, label = { Text("Warm-up") }, singleLine = true, modifier = Modifier.weight(1f))
-                    OutlinedTextField(value = start, onValueChange = { start = it }, label = { Text("Start") }, singleLine = true, modifier = Modifier.weight(1f))
+                    OutlinedTextField(value = warmup, onValueChange = { warmup = it }, label = { Text(strings.warmUpLabel) }, singleLine = true, modifier = Modifier.weight(1f))
+                    OutlinedTextField(value = start, onValueChange = { start = it }, label = { Text(strings.startTimeLabel) }, singleLine = true, modifier = Modifier.weight(1f))
                 }
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = onDismiss) { Text("Cancel") }
+                    TextButton(onClick = onDismiss) { Text(strings.cancel) }
                     Spacer(Modifier.width(8.dp))
-                    Button(onClick = { onAdd(name, date, warmup, start) }) { Text("Add Session") }
+                    Button(
+                        enabled = name.isNotBlank(),
+                        onClick = { onAdd(name.trim(), date.trim(), warmup.trim(), start.trim()) }
+                    ) { Text(strings.addSessionBtn) }
                 }
             }
         }
@@ -975,6 +1084,8 @@ private fun AddEventDialog(
     onDismiss: () -> Unit,
     onAdd: (String, Int, Stroke, Gender, String, List<String>, HeatFormat, Int) -> Unit
 ) {
+    val strings = LocalAppStrings.current
+    val isAr = strings.language == AppLanguage.ARABIC
     var sessionId by remember { mutableStateOf(defaultSessionId) }
     var distance by remember { mutableStateOf(100) }
     var stroke by remember { mutableStateOf(Stroke.FREESTYLE) }
@@ -986,58 +1097,62 @@ private fun AddEventDialog(
     Dialog(onDismissRequest = onDismiss) {
         GlassCard(elevated = true, accentBorder = AquaCyan) {
             Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Add Swimming Event", color = AquaTextPrimary, style = MaterialTheme.typography.titleLarge)
+                Text(strings.addEventTitle, color = AquaTextPrimary, style = MaterialTheme.typography.titleLarge)
 
-                Text("Session", color = AquaTextSecondary, style = MaterialTheme.typography.labelMedium)
+                Text(strings.sessionLabel, color = AquaTextSecondary, style = MaterialTheme.typography.labelMedium)
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     items(sessions, key = { it.id }) { s ->
-                        FilterChip(selected = sessionId == s.id, onClick = { sessionId = s.id }, label = { Text("S${s.sessionNumber}") })
+                        FilterChip(
+                            selected = sessionId == s.id,
+                            onClick = { sessionId = s.id },
+                            label = { Text(if (isAr) "ج${s.sessionNumber}" else "S${s.sessionNumber}") }
+                        )
                     }
                 }
 
-                Text("Distance", color = AquaTextSecondary, style = MaterialTheme.typography.labelMedium)
+                Text(strings.distanceLabel, color = AquaTextSecondary, style = MaterialTheme.typography.labelMedium)
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     items(listOf(50, 100, 200, 400, 800, 1500)) { d ->
-                        FilterChip(selected = distance == d, onClick = { distance = d }, label = { Text("${d}m") })
+                        FilterChip(selected = distance == d, onClick = { distance = d }, label = { Text(if (isAr) "${d}م" else "${d}m") })
                     }
                 }
 
-                Text("Stroke / Relay", color = AquaTextSecondary, style = MaterialTheme.typography.labelMedium)
+                Text(strings.strokeRelayLabel, color = AquaTextSecondary, style = MaterialTheme.typography.labelMedium)
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     items(Stroke.entries) { st ->
-                        FilterChip(selected = stroke == st, onClick = { stroke = st }, label = { Text(st.shortCode) })
+                        FilterChip(selected = stroke == st, onClick = { stroke = st }, label = { Text(strings.strokeShort(st)) })
                     }
                 }
 
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Gender.entries.forEach { g ->
-                        FilterChip(selected = gender == g, onClick = { gender = g }, label = { Text(g.label) })
+                        FilterChip(selected = gender == g, onClick = { gender = g }, label = { Text(strings.genderLabel(g)) })
                     }
                 }
 
-                Text("Age Group", color = AquaTextSecondary, style = MaterialTheme.typography.labelMedium)
+                Text(strings.ageGroupLabel, color = AquaTextSecondary, style = MaterialTheme.typography.labelMedium)
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     items(listOf("10&U", "11-12", "13-14", "15-17", "SENIOR", "MULTI")) { ag ->
                         FilterChip(selected = ageGroup == ag, onClick = { ageGroup = ag }, label = { Text(ag) })
                     }
                 }
 
-                Text("Heat Format", color = AquaTextSecondary, style = MaterialTheme.typography.labelMedium)
+                Text(strings.heatFormatLabelTitle, color = AquaTextSecondary, style = MaterialTheme.typography.labelMedium)
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     HeatFormat.entries.forEach { hf ->
-                        FilterChip(selected = format == hf, onClick = { format = hf }, label = { Text(hf.label) })
+                        FilterChip(selected = format == hf, onClick = { format = hf }, label = { Text(strings.heatFormatLabel(hf)) })
                     }
                 }
 
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = onDismiss) { Text("Cancel") }
+                    TextButton(onClick = onDismiss) { Text(strings.cancel) }
                     Spacer(Modifier.width(8.dp))
                     Button(
                         onClick = {
                             val multi = if (ageGroup == "MULTI") listOf("13-14", "15-17", "SENIOR") else emptyList()
                             onAdd(sessionId, distance, stroke, gender, ageGroup, multi, format, finalsCount)
                         }
-                    ) { Text("Add Event") }
+                    ) { Text(strings.addEventBtn) }
                 }
             }
         }
@@ -1049,25 +1164,29 @@ private fun AddClubDialog(
     onDismiss: () -> Unit,
     onAdd: (String, String, String, String) -> Unit
 ) {
+    val strings = LocalAppStrings.current
     var code by remember { mutableStateOf("") }
     var name by remember { mutableStateOf("") }
-    var region by remember { mutableStateOf("Metro") }
-    var country by remember { mutableStateOf("GBR") }
+    var region by remember { mutableStateOf("") }
+    var country by remember { mutableStateOf("") }
 
     Dialog(onDismissRequest = onDismiss) {
         GlassCard(elevated = true, accentBorder = AquaCyan) {
             Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Register Club / Team", color = AquaTextPrimary, style = MaterialTheme.typography.titleLarge)
-                OutlinedTextField(value = code, onValueChange = { code = it }, label = { Text("Club Code (e.g. SHRK)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Club Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Text(strings.registerClubTitle, color = AquaTextPrimary, style = MaterialTheme.typography.titleLarge)
+                OutlinedTextField(value = code, onValueChange = { code = it }, label = { Text(strings.clubCodeLabel) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text(strings.clubNameLabel) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = region, onValueChange = { region = it }, label = { Text("Region") }, singleLine = true, modifier = Modifier.weight(1f))
-                    OutlinedTextField(value = country, onValueChange = { country = it }, label = { Text("Country") }, singleLine = true, modifier = Modifier.weight(1f))
+                    OutlinedTextField(value = region, onValueChange = { region = it }, label = { Text(strings.regionLabel) }, singleLine = true, modifier = Modifier.weight(1f))
+                    OutlinedTextField(value = country, onValueChange = { country = it }, label = { Text(strings.countryLabel) }, singleLine = true, modifier = Modifier.weight(1f))
                 }
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = onDismiss) { Text("Cancel") }
+                    TextButton(onClick = onDismiss) { Text(strings.cancel) }
                     Spacer(Modifier.width(8.dp))
-                    Button(onClick = { onAdd(code, name, region, country) }) { Text("Save Club") }
+                    Button(
+                        enabled = code.isNotBlank() && name.isNotBlank(),
+                        onClick = { onAdd(code, name, region, country) }
+                    ) { Text(strings.saveClubBtn) }
                 }
             }
         }
@@ -1080,37 +1199,45 @@ private fun AddSwimmerDialog(
     onDismiss: () -> Unit,
     onAdd: (String, String, String, String, Gender, String) -> Unit
 ) {
+    val strings = LocalAppStrings.current
     var clubId by remember { mutableStateOf(clubs.firstOrNull()?.id ?: "") }
     var first by remember { mutableStateOf("") }
     var last by remember { mutableStateOf("") }
-    var dob by remember { mutableStateOf("2010-05-15") }
+    var dob by remember { mutableStateOf("") }
     var gender by remember { mutableStateOf(Gender.WOMEN) }
     var license by remember { mutableStateOf("") }
 
     Dialog(onDismissRequest = onDismiss) {
         GlassCard(elevated = true, accentBorder = AquaCyan) {
             Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Register Swimmer", color = AquaTextPrimary, style = MaterialTheme.typography.titleLarge)
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(clubs, key = { it.id }) { club ->
-                        FilterChip(selected = clubId == club.id, onClick = { clubId = club.id }, label = { Text(club.code) })
+                Text(strings.registerSwimmerTitle, color = AquaTextPrimary, style = MaterialTheme.typography.titleLarge)
+                if (clubs.isEmpty()) {
+                    Text(strings.noClubsYet, color = AquaTextSecondary, style = MaterialTheme.typography.bodySmall)
+                } else {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(clubs, key = { it.id }) { club ->
+                            FilterChip(selected = clubId == club.id, onClick = { clubId = club.id }, label = { Text(club.code) })
+                        }
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = first, onValueChange = { first = it }, label = { Text("First Name") }, singleLine = true, modifier = Modifier.weight(1f))
-                    OutlinedTextField(value = last, onValueChange = { last = it }, label = { Text("Last Name") }, singleLine = true, modifier = Modifier.weight(1f))
+                    OutlinedTextField(value = first, onValueChange = { first = it }, label = { Text(strings.firstNameLabel) }, singleLine = true, modifier = Modifier.weight(1f))
+                    OutlinedTextField(value = last, onValueChange = { last = it }, label = { Text(strings.lastNameLabel) }, singleLine = true, modifier = Modifier.weight(1f))
                 }
-                OutlinedTextField(value = dob, onValueChange = { dob = it }, label = { Text("Birthdate (yyyy-MM-dd)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = dob, onValueChange = { dob = it }, label = { Text(strings.birthdateLabel) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(Gender.WOMEN, Gender.MEN).forEach { g ->
-                        FilterChip(selected = gender == g, onClick = { gender = g }, label = { Text(g.label) })
+                        FilterChip(selected = gender == g, onClick = { gender = g }, label = { Text(strings.genderLabel(g)) })
                     }
                 }
-                OutlinedTextField(value = license, onValueChange = { license = it }, label = { Text("License / Federation ID") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = license, onValueChange = { license = it }, label = { Text(strings.licenseIdLabel) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = onDismiss) { Text("Cancel") }
+                    TextButton(onClick = onDismiss) { Text(strings.cancel) }
                     Spacer(Modifier.width(8.dp))
-                    Button(onClick = { onAdd(clubId, first, last, dob, gender, license) }) { Text("Register") }
+                    Button(
+                        enabled = clubId.isNotBlank() && first.isNotBlank() && last.isNotBlank(),
+                        onClick = { onAdd(clubId, first, last, dob, gender, license) }
+                    ) { Text(strings.registerBtn) }
                 }
             }
         }
@@ -1124,6 +1251,7 @@ private fun AppUpdatesSetupCard(
     onOpenDownload: (String) -> Unit
 ) {
     val dimens = LocalAdaptiveDimens.current
+    val strings = LocalAppStrings.current
     val accent = when (status) {
         is AppUpdateStatus.UpdateAvailable -> AquaGold
         is AppUpdateStatus.UpToDate -> AquaEmerald
@@ -1147,12 +1275,12 @@ private fun AppUpdatesSetupCard(
                 Icon(Icons.Filled.SystemUpdate, contentDescription = null, tint = accent)
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Lap Flow App Updates",
+                        text = strings.appUpdatesCardTitle,
                         color = AquaTextPrimary,
                         style = MaterialTheme.typography.titleMedium
                     )
                     Text(
-                        text = "Installed v${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE}) • ${AppUpdateChecker.REPO_OWNER}/${AppUpdateChecker.REPO_NAME}",
+                        text = "${strings.installedVersionPrefix} v${BuildConfig.VERSION_NAME} (#${BuildConfig.VERSION_CODE}) • ${AppUpdateChecker.REPO_OWNER}/${AppUpdateChecker.REPO_NAME}",
                         color = AquaTextSecondary,
                         style = MaterialTheme.typography.bodySmall
                     )
@@ -1160,14 +1288,14 @@ private fun AppUpdatesSetupCard(
             }
 
             val summaryText = when (status) {
-                AppUpdateStatus.Idle -> "Tap Check Now to verify GitHub Releases for newer builds."
-                AppUpdateStatus.Checking -> "Checking GitHub Releases..."
+                AppUpdateStatus.Idle -> strings.updateInfoFooter
+                AppUpdateStatus.Checking -> strings.checkingGithubReleases
                 is AppUpdateStatus.UpToDate -> status.latestRelease?.let {
-                    "Up to date with ${it.tagName}."
-                } ?: "Up to date. No published releases found yet."
+                    "${strings.upToDateWithTag} ${it.tagName}."
+                } ?: strings.upToDateNoRelease
                 is AppUpdateStatus.UpdateAvailable ->
-                    "New release ${status.latestRelease.tagName} is ready (${status.latestRelease.apkName ?: "APK"})."
-                is AppUpdateStatus.Error -> "Check failed: ${status.message}"
+                    "${strings.newVersionAvailable} ${status.latestRelease.tagName} (${status.latestRelease.apkName ?: "APK"})"
+                is AppUpdateStatus.Error -> "${strings.updateCheckFailed}: ${status.message}"
             }
             Text(
                 text = summaryText,
@@ -1190,7 +1318,7 @@ private fun AppUpdatesSetupCard(
                 ) {
                     Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Check for Updates")
+                    Text(strings.checkForUpdatesBtn)
                 }
 
                 val targetUrl = when (status) {
@@ -1213,7 +1341,7 @@ private fun AppUpdatesSetupCard(
                 ) {
                     Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text(if (status is AppUpdateStatus.UpdateAvailable) "Download Update" else "GitHub Releases")
+                    Text(if (status is AppUpdateStatus.UpdateAvailable) strings.downloadUpdateBtn else strings.githubReleasesBtn)
                 }
             }
         }

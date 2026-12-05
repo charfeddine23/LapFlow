@@ -28,6 +28,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.example.model.*
+import com.example.ui.i18n.AppLanguage
+import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.*
 import com.example.util.TimeFormatters
 import kotlin.math.max
@@ -109,7 +111,7 @@ fun LapFlowFeedSparkline(
     modifier: Modifier = Modifier,
     lineColor: Color = Color(0xFF6B93B2)
 ) {
-    val safeValues = if (values.size >= 2) values else listOf(0.45f, 0.62f, 0.55f, 0.72f, 0.64f, 0.78f)
+    val safeValues = if (values.size >= 2) values else listOf(0f, 0f)
     val dimens = LocalAdaptiveDimens.current
     Row(
         modifier = modifier.fillMaxWidth(),
@@ -124,8 +126,9 @@ fun LapFlowFeedSparkline(
             val w = size.width
             val h = size.height
             val minV = safeValues.minOrNull() ?: 0f
-            val maxV = safeValues.maxOrNull() ?: 1f
-            val span = (maxV - minV).takeIf { it > 0.0001f } ?: 1f
+            val maxV = safeValues.maxOrNull() ?: 0f
+            val span = maxV - minV
+            val isFlat = span <= 0.0001f
 
             // Subtle horizontal guide lines
             listOf(0.15f, 0.5f, 0.85f).forEach { yFrac ->
@@ -139,7 +142,7 @@ fun LapFlowFeedSparkline(
 
             val points = safeValues.mapIndexed { idx, v ->
                 val x = (idx.toFloat() / (safeValues.size - 1).coerceAtLeast(1)) * w
-                val norm = (v - minV) / span
+                val norm = if (isFlat) 0.08f else (v - minV) / span
                 val y = h * 0.86f - norm * (h * 0.70f)
                 Offset(x, y)
             }
@@ -209,12 +212,13 @@ fun LapFlowFeedSparkline(
 
 @Composable
 fun EventStatusBadge(status: EventStatus, modifier: Modifier = Modifier) {
-    val (bg, fg, label) = when (status) {
-        EventStatus.SCHEDULED -> Triple(AquaSurfaceHigh.copy(alpha = 0.85f), AquaTextSecondary, "SCHEDULED")
-        EventStatus.SEEDING_READY -> Triple(AquaBlueContainer.copy(alpha = 0.85f), AquaElectricBlue, "SEEDED")
-        EventStatus.IN_PROGRESS -> Triple(AquaCyanContainer.copy(alpha = 0.90f), AquaCyan, "IN POOL")
-        EventStatus.OFFICIAL -> Triple(AquaEmeraldContainer.copy(alpha = 0.90f), AquaEmerald, "OFFICIAL")
-        EventStatus.COMPLETED -> Triple(AquaEmeraldContainer.copy(alpha = 0.90f), AquaEmerald, "DONE")
+    val strings = LocalAppStrings.current
+    val (bg, fg) = when (status) {
+        EventStatus.SCHEDULED -> AquaSurfaceHigh.copy(alpha = 0.85f) to AquaTextSecondary
+        EventStatus.SEEDING_READY -> AquaBlueContainer.copy(alpha = 0.85f) to AquaElectricBlue
+        EventStatus.IN_PROGRESS -> AquaCyanContainer.copy(alpha = 0.90f) to AquaCyan
+        EventStatus.OFFICIAL -> AquaEmeraldContainer.copy(alpha = 0.90f) to AquaEmerald
+        EventStatus.COMPLETED -> AquaEmeraldContainer.copy(alpha = 0.90f) to AquaEmerald
     }
     Surface(
         modifier = modifier,
@@ -223,7 +227,7 @@ fun EventStatusBadge(status: EventStatus, modifier: Modifier = Modifier) {
         border = BorderStroke(1.dp, fg.copy(alpha = 0.45f))
     ) {
         Text(
-            text = label,
+            text = strings.eventStatusBadge(status),
             color = fg,
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Bold,
@@ -235,7 +239,8 @@ fun EventStatusBadge(status: EventStatus, modifier: Modifier = Modifier) {
 
 @Composable
 fun RecordFlagBadge(level: RecordLevel, isTied: Boolean = false, modifier: Modifier = Modifier) {
-    val prefix = if (isTied) "=" else "NEW "
+    val strings = LocalAppStrings.current
+    val prefix = if (isTied) "=" else if (strings.language == AppLanguage.ARABIC) "جديد " else "NEW "
     Surface(
         modifier = modifier,
         color = AquaGoldContainer.copy(alpha = 0.88f),
@@ -540,6 +545,7 @@ fun FastLaneResultDialog(
     ) -> Unit
 ) {
     val dimens = LocalAdaptiveDimens.current
+    val strings = LocalAppStrings.current
     var timeText by remember {
         mutableStateOf(
             lane.resultTimeMs?.let { TimeFormatters.formatSwimTime(it) } ?: ""
@@ -552,7 +558,7 @@ fun FastLaneResultDialog(
     }
     var reactionText by remember {
         mutableStateOf(
-            lane.reactionTimeMs?.let { String.format(java.util.Locale.US, "%.2f", it / 1000.0) } ?: "0.65"
+            lane.reactionTimeMs?.let { String.format(java.util.Locale.US, "%.2f", it / 1000.0) } ?: ""
         )
     }
     var selectedStatus by remember { mutableStateOf(lane.status) }
@@ -586,13 +592,13 @@ fun FastLaneResultDialog(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "Seed: ${TimeFormatters.formatSwimTime(seedTimeMs)}",
+                            text = "${strings.seedShortLabel} ${TimeFormatters.formatSwimTime(seedTimeMs)}",
                             color = AquaTextSecondary,
                             style = TabularTimeStyle.copy(fontSize = MaterialTheme.typography.bodySmall.fontSize)
                         )
                     }
                     IconButton(onClick = onDismiss) {
-                        Icon(Icons.Filled.Close, contentDescription = "Close", tint = AquaTextSecondary)
+                        Icon(Icons.Filled.Close, contentDescription = strings.close, tint = AquaTextSecondary)
                     }
                 }
 
@@ -607,7 +613,12 @@ fun FastLaneResultDialog(
                         FilterChip(
                             selected = active,
                             onClick = { selectedStatus = st },
-                            label = { Text(st.shortCode, style = TabularTimeStyle.copy(fontSize = MaterialTheme.typography.labelMedium.fontSize)) },
+                            label = {
+                                Text(
+                                    strings.entryStatusShort(st),
+                                    style = TabularTimeStyle.copy(fontSize = MaterialTheme.typography.labelMedium.fontSize)
+                                )
+                            },
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = if (st == EntryStatus.ACTIVE) AquaCyanContainer else AquaCoralContainer,
                                 selectedLabelColor = if (st == EntryStatus.ACTIVE) AquaCyan else AquaCoral
@@ -631,9 +642,9 @@ fun FastLaneResultDialog(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("FINAL TIME", color = AquaTextMuted, style = MaterialTheme.typography.labelSmall)
+                                Text(strings.finalTimeHeader, color = AquaTextMuted, style = MaterialTheme.typography.labelSmall)
                                 Text(
-                                    text = timeText.ifBlank { "mm:ss.cc or digits" },
+                                    text = timeText.ifBlank { strings.timeInputPlaceholder },
                                     color = if (timeText.isBlank()) AquaTextMuted else AquaCyan,
                                     style = TabularTimeStyle.copy(fontSize = dimens.timeReadoutSp, fontWeight = FontWeight.Bold),
                                     maxLines = 1
@@ -641,7 +652,7 @@ fun FastLaneResultDialog(
                                 val parsedPreview = TimeFormatters.parseSwimTimeMs(timeText)
                                 if (parsedPreview != null) {
                                     Text(
-                                        text = "Parsed -> ${TimeFormatters.formatSwimTime(parsedPreview)}",
+                                        text = "${strings.parsedPrefix} ${TimeFormatters.formatSwimTime(parsedPreview)}",
                                         color = AquaEmerald,
                                         style = TabularTimeStyle.copy(fontSize = MaterialTheme.typography.labelSmall.fontSize)
                                     )
@@ -704,20 +715,20 @@ fun FastLaneResultDialog(
                         OutlinedTextField(
                             value = splitsText,
                             onValueChange = { splitsText = it },
-                            label = { Text("Splits (e.g. 26.10, 54.32)") },
+                            label = { Text(strings.splitsInputLabel) },
                             singleLine = true,
                             modifier = Modifier.weight(1.7f)
                         )
                         OutlinedTextField(
                             value = reactionText,
                             onValueChange = { reactionText = it },
-                            label = { Text("RT (s)") },
+                            label = { Text(strings.rtInputLabel) },
                             singleLine = true,
                             modifier = Modifier.weight(1f)
                         )
                     }
                 } else if (selectedStatus == EntryStatus.DQ) {
-                    Text("Select DQ Code (FINA / World Aquatics):", color = AquaTextSecondary, style = MaterialTheme.typography.labelMedium)
+                    Text(strings.selectDqTitle, color = AquaTextSecondary, style = MaterialTheme.typography.labelMedium)
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         DqCode.entries.take(6).forEach { code ->
                             val isSelected = selectedDq == code
@@ -742,7 +753,7 @@ fun FastLaneResultDialog(
                                     modifier = Modifier.width(68.dp)
                                 )
                                 Text(
-                                    text = code.description,
+                                    text = strings.dqDescription(code),
                                     color = AquaTextPrimary,
                                     style = MaterialTheme.typography.bodySmall,
                                     maxLines = 1,
@@ -754,7 +765,7 @@ fun FastLaneResultDialog(
                     OutlinedTextField(
                         value = customReason,
                         onValueChange = { customReason = it },
-                        label = { Text("Referee Note (optional)") },
+                        label = { Text(strings.refereeNoteLabel) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -766,7 +777,7 @@ fun FastLaneResultDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     TextButton(onClick = onDismiss) {
-                        Text("Cancel")
+                        Text(strings.cancel)
                     }
                     Spacer(Modifier.width(8.dp))
                     Button(
@@ -777,14 +788,14 @@ fun FastLaneResultDialog(
                                 reactionText,
                                 selectedStatus,
                                 if (selectedStatus == EntryStatus.DQ) selectedDq.code else null,
-                                if (selectedStatus == EntryStatus.DQ) customReason.ifBlank { selectedDq.description } else null
+                                if (selectedStatus == EntryStatus.DQ) customReason.ifBlank { strings.dqDescription(selectedDq) } else null
                             )
                         },
                         modifier = Modifier.testTag("save_lane_result_button")
                     ) {
                         Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Save Result")
+                        Text(strings.saveResultBtn)
                     }
                 }
             }

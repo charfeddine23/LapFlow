@@ -1,6 +1,5 @@
 package com.example
 
-import com.example.data.SampleMeetData
 import com.example.engine.*
 import com.example.model.*
 import com.example.util.TimeFormatters

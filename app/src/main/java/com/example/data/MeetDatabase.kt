@@ -30,9 +30,12 @@ interface MeetWorkspaceDao {
 
     @Query("DELETE FROM meet_workspaces WHERE id = :id")
     suspend fun deleteMeetById(id: String)
+
+    @Query("DELETE FROM meet_workspaces")
+    suspend fun deleteAllMeets()
 }
 
-@Database(entities = [MeetWorkspaceEntity::class], version = 1, exportSchema = false)
+@Database(entities = [MeetWorkspaceEntity::class], version = 2, exportSchema = false)
 abstract class AquaDeskDatabase : RoomDatabase() {
     abstract fun meetWorkspaceDao(): MeetWorkspaceDao
 
@@ -46,7 +49,10 @@ abstract class AquaDeskDatabase : RoomDatabase() {
                     context.applicationContext,
                     AquaDeskDatabase::class.java,
                     "aquadesk_meets.db"
-                ).build().also { INSTANCE = it }
+                )
+                    .fallbackToDestructiveMigration(dropAllTables = true)
+                    .build()
+                    .also { INSTANCE = it }
             }
         }
     }

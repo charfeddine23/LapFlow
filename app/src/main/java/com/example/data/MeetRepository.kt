@@ -13,14 +13,8 @@ class MeetRepository(private val dao: MeetWorkspaceDao) {
         }
     }
 
-    suspend fun ensureSeeded() {
-        if (dao.getMeetCount() == 0) {
-            val sample = SampleMeetData.createSampleWorkspace()
-            saveWorkspace(sample)
-        }
-    }
-
     suspend fun saveWorkspace(workspace: MeetWorkspace) {
+        if (workspace.meet.id.isBlank()) return
         val json = ReportGenerator.exportWorkspaceJson(workspace)
         val entity = MeetWorkspaceEntity(
             id = workspace.meet.id,
@@ -37,9 +31,7 @@ class MeetRepository(private val dao: MeetWorkspaceDao) {
         dao.deleteMeetById(meetId)
     }
 
-    suspend fun resetSampleData(): MeetWorkspace {
-        val sample = SampleMeetData.createSampleWorkspace()
-        saveWorkspace(sample)
-        return sample
+    suspend fun clearAllMeets() {
+        dao.deleteAllMeets()
     }
 }
