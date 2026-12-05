@@ -3,8 +3,8 @@ set -euo pipefail
 
 # Generates a permanent release upload keystore matching app/build.gradle.kts (keyAlias = "upload").
 # Never commit the generated .jks file to Git. Upload its Base64 output to GitHub Secrets:
-#   - SIGNING_KEYSTORE_BASE64
-#   - STORE_PASSWORD
+#   - KEYSTORE_BASE64
+#   - KEYSTORE_PASSWORD
 #   - KEY_PASSWORD
 
 KEYSTORE_FILE="${1:-my-upload-key.jks}"
@@ -33,8 +33,8 @@ keytool -genkeypair -v \
 echo ""
 echo "Keystore created: $KEYSTORE_FILE"
 echo "Add these GitHub Repository Secrets (Settings -> Secrets and variables -> Actions):"
-echo "  STORE_PASSWORD = <your store password>"
-echo "  KEY_PASSWORD   = <your key password>"
-echo "  SIGNING_KEYSTORE_BASE64 ="
+echo "  KEYSTORE_PASSWORD = <your store password>"
+echo "  KEY_PASSWORD      = <your key password>"
+echo "  KEYSTORE_BASE64   ="
 base64 -w 0 "$KEYSTORE_FILE" 2>/dev/null || base64 "$KEYSTORE_FILE" | tr -d '\n'
 echo ""
