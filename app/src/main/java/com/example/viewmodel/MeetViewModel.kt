@@ -31,6 +31,7 @@ data class MeetUiState(
     val selectedHeatId: String? = null,
     val clubStandings: List<ClubStanding> = emptyList(),
     val highPoints: List<SwimmerHighPoint> = emptyList(),
+    val appUpdateStatus: AppUpdateStatus = AppUpdateStatus.Idle,
     val snackbarMessage: String? = null
 ) {
     val selectedEvent: SwimEvent?
@@ -71,6 +72,24 @@ class MeetViewModel(application: Application) : AndroidViewModel(application) {
                         )
                     }
                 }
+            }
+        }
+        checkForAppUpdates(silent = true)
+    }
+
+    fun checkForAppUpdates(silent: Boolean = false) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(appUpdateStatus = AppUpdateStatus.Checking) }
+            val result = AppUpdateChecker.checkLatestRelease()
+            _uiState.update { state ->
+                val msg = when {
+                    silent -> state.snackbarMessage
+                    result is AppUpdateStatus.UpdateAvailable -> "Update ${result.latestRelease.tagName} available on GitHub"
+                    result is AppUpdateStatus.UpToDate -> "Lap Flow is up to date (v${result.currentVersion})"
+                    result is AppUpdateStatus.Error -> "Update check failed: ${result.message}"
+                    else -> state.snackbarMessage
+                }
+                state.copy(appUpdateStatus = result, snackbarMessage = msg)
             }
         }
     }

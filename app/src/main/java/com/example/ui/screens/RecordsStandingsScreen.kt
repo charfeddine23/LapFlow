@@ -144,9 +144,9 @@ fun RecordsStandingsScreen(
                                             )
                                         }
                                         Surface(
-                                            color = AquaMidnight.copy(alpha = 0.8f),
+                                            color = AquaSurfaceElevated,
                                             shape = RoundedCornerShape(8.dp),
-                                            border = BorderStroke(1.dp, AquaCyan.copy(alpha = 0.4f))
+                                            border = BorderStroke(1.dp, AquaCyan.copy(alpha = 0.35f))
                                         ) {
                                             Text(
                                                 text = String.format(Locale.US, "%.1f pts", st.totalPoints),

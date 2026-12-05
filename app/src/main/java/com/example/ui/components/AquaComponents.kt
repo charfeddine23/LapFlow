@@ -32,9 +32,15 @@ import com.example.ui.theme.*
 import com.example.util.TimeFormatters
 import kotlin.math.max
 
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke as CanvasStroke
+
 /**
- * Full-bleed responsive Aurora gradient backdrop using DrawScope dimensions
- * so the aurora glow proportions remain balanced across phones, foldables, and tablets.
+ * Clean light ice-mist backdrop with soft sky-blue top atmospheric wash
+ * matching the modern Lap Flow feed UI across phones and tablets.
  */
 @Composable
 fun AuroraGlassBackdrop(
@@ -47,43 +53,21 @@ fun AuroraGlassBackdrop(
             .drawBehind {
                 val w = size.width
                 val h = size.height
-                val baseRadius = max(w, h)
-
-                // Top-left cyan-teal poolside aurora
                 drawRect(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            AuroraCyanGlow.copy(alpha = 0.17f),
-                            AuroraTealGlow.copy(alpha = 0.08f),
-                            Color.Transparent
-                        ),
-                        center = Offset(w * 0.14f, h * 0.08f),
-                        radius = baseRadius * 0.65f
+                    brush = Brush.verticalGradient(
+                        0.0f to GlassNavFill,
+                        0.28f to AquaMidnight,
+                        1.0f to AquaMidnight
                     )
                 )
-
-                // Mid-right electric blue & indigo aurora ribbon
                 drawRect(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            AuroraBlueGlow.copy(alpha = 0.18f),
-                            AuroraIndigoGlow.copy(alpha = 0.09f),
+                            AuroraCyanGlow.copy(alpha = 0.08f),
                             Color.Transparent
                         ),
-                        center = Offset(w * 0.88f, h * 0.34f),
-                        radius = baseRadius * 0.70f
-                    )
-                )
-
-                // Lower-left subtle emerald-cyan ambient glow
-                drawRect(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            AuroraTealGlow.copy(alpha = 0.14f),
-                            Color.Transparent
-                        ),
-                        center = Offset(w * 0.22f, h * 0.88f),
-                        radius = baseRadius * 0.58f
+                        center = Offset(w * 0.82f, h * 0.14f),
+                        radius = max(w, h) * 0.5f
                     )
                 )
             },
@@ -92,8 +76,7 @@ fun AuroraGlassBackdrop(
 }
 
 /**
- * Frosted glassmorphism container with translucent backdrop, subtle inner highlight,
- * and gradient specular border that scales cleanly across all screen resolutions.
+ * Crisp pure-white elevated feed card with hairline sky-tinted border.
  */
 @Composable
 fun GlassCard(
@@ -103,32 +86,124 @@ fun GlassCard(
     shape: Shape = RoundedCornerShape(LocalAdaptiveDimens.current.cardRadius),
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val fill = if (elevated) GlassSurfaceElevatedFill else GlassSurfaceFill
-    val borderBrush = if (accentBorder != null) {
-        Brush.linearGradient(
-            listOf(
-                accentBorder.copy(alpha = 0.65f),
-                Color.White.copy(alpha = 0.14f),
-                accentBorder.copy(alpha = 0.35f)
-            )
-        )
-    } else {
-        Brush.linearGradient(
-            listOf(
-                GlassBorderHighlight,
-                GlassBorderSubtle,
-                AuroraBlueGlow.copy(alpha = 0.22f)
-            )
-        )
-    }
-
+    val borderColor = accentBorder?.copy(alpha = 0.55f) ?: GlassBorderSubtle
     Surface(
         modifier = modifier,
-        color = fill,
+        color = AquaSurface,
         shape = shape,
-        border = BorderStroke(1.dp, borderBrush)
+        shadowElevation = if (elevated) 3.dp else 1.5.dp,
+        border = BorderStroke(1.dp, borderColor)
     ) {
         Column(content = content)
+    }
+}
+
+/**
+ * Area sparkline chart matching the clean swim pace / split waveform inside feed cards.
+ */
+@Composable
+fun LapFlowFeedSparkline(
+    values: List<Float>,
+    minLabel: String,
+    maxLabel: String,
+    modifier: Modifier = Modifier,
+    lineColor: Color = Color(0xFF6B93B2)
+) {
+    val safeValues = if (values.size >= 2) values else listOf(0.45f, 0.62f, 0.55f, 0.72f, 0.64f, 0.78f)
+    val dimens = LocalAdaptiveDimens.current
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Canvas(
+            modifier = Modifier
+                .weight(1f)
+                .height(if (dimens.isTablet) 78.dp else 64.dp)
+        ) {
+            val w = size.width
+            val h = size.height
+            val minV = safeValues.minOrNull() ?: 0f
+            val maxV = safeValues.maxOrNull() ?: 1f
+            val span = (maxV - minV).takeIf { it > 0.0001f } ?: 1f
+
+            // Subtle horizontal guide lines
+            listOf(0.15f, 0.5f, 0.85f).forEach { yFrac ->
+                drawLine(
+                    color = Color(0xFFE7EEF5),
+                    start = Offset(0f, h * yFrac),
+                    end = Offset(w, h * yFrac),
+                    strokeWidth = 1.dp.toPx()
+                )
+            }
+
+            val points = safeValues.mapIndexed { idx, v ->
+                val x = (idx.toFloat() / (safeValues.size - 1).coerceAtLeast(1)) * w
+                val norm = (v - minV) / span
+                val y = h * 0.86f - norm * (h * 0.70f)
+                Offset(x, y)
+            }
+
+            val linePath = Path().apply {
+                moveTo(points.first().x, points.first().y)
+                for (i in 1 until points.size) {
+                    val prev = points[i - 1]
+                    val curr = points[i]
+                    val midX = (prev.x + curr.x) / 2f
+                    cubicTo(midX, prev.y, midX, curr.y, curr.x, curr.y)
+                }
+            }
+
+            val fillPath = Path().apply {
+                addPath(linePath)
+                lineTo(points.last().x, h)
+                lineTo(points.first().x, h)
+                close()
+            }
+
+            drawPath(
+                path = fillPath,
+                brush = Brush.verticalGradient(
+                    colors = listOf(
+                        Color(0xFF9AC5E3).copy(alpha = 0.42f),
+                        Color(0xFF9AC5E3).copy(alpha = 0.04f)
+                    )
+                )
+            )
+
+            drawPath(
+                path = linePath,
+                color = lineColor,
+                style = CanvasStroke(
+                    width = 2.dp.toPx(),
+                    cap = StrokeCap.Round,
+                    join = StrokeJoin.Round
+                )
+            )
+        }
+
+        Column(
+            modifier = Modifier.height(if (dimens.isTablet) 78.dp else 64.dp),
+            verticalArrangement = Arrangement.SpaceBetween,
+            horizontalAlignment = Alignment.End
+        ) {
+            Text(
+                text = maxLabel,
+                color = AquaTextMuted,
+                style = TabularTimeStyle.copy(fontSize = 10.sp)
+            )
+            Icon(
+                imageVector = Icons.Filled.Waves,
+                contentDescription = null,
+                tint = AquaTextMuted.copy(alpha = 0.55f),
+                modifier = Modifier.size(11.dp)
+            )
+            Text(
+                text = minLabel,
+                color = AquaTextMuted,
+                style = TabularTimeStyle.copy(fontSize = 10.sp)
+            )
+        }
     }
 }
 
@@ -196,8 +271,8 @@ fun LaneBadge(
     modifier: Modifier = Modifier
 ) {
     val dimens = LocalAdaptiveDimens.current
-    val bg = if (isHighlighted) AquaCyan else AquaSurfaceHigh.copy(alpha = 0.85f)
-    val fg = if (isHighlighted) AquaMidnight else AquaTextPrimary
+    val bg = if (isHighlighted) AquaCyan else AquaSurfaceHigh
+    val fg = if (isHighlighted) Color.White else AquaTextPrimary
     val border = if (isHighlighted) AquaCyan else GlassBorderHighlight
     Box(
         modifier = modifier
@@ -244,16 +319,16 @@ fun PlaceBadge(place: Int?, status: EntryStatus, modifier: Modifier = Modifier) 
         return
     }
     val (bg, fg) = when (place) {
-        1 -> AquaGoldContainer.copy(alpha = 0.88f) to AquaGold
-        2 -> AquaSurfaceHigh.copy(alpha = 0.88f) to AquaSilver
-        3 -> Color(0xCC451A03) to AquaBronze
-        else -> AquaSurface.copy(alpha = 0.85f) to AquaTextSecondary
+        1 -> AquaGoldContainer to AquaGold
+        2 -> AquaSurfaceHigh to AquaSilver
+        3 -> Color(0xFFFFEDD5) to AquaBronze
+        else -> AquaSurfaceElevated to AquaTextSecondary
     }
     Surface(
         modifier = modifier,
         color = bg,
         shape = RoundedCornerShape(6.dp),
-        border = BorderStroke(1.dp, fg.copy(alpha = if (place <= 3) 0.7f else 0.35f))
+        border = BorderStroke(1.dp, fg.copy(alpha = if (place <= 3) 0.55f else 0.3f))
     ) {
         Text(
             text = "#$place",
@@ -274,9 +349,9 @@ fun TimeDisplayPill(
     val dimens = LocalAdaptiveDimens.current
     Surface(
         modifier = modifier,
-        color = AquaMidnight.copy(alpha = 0.78f),
+        color = AquaSurfaceElevated,
         shape = RoundedCornerShape(8.dp),
-        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.4f))
+        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.35f))
     ) {
         Column(
             modifier = Modifier.padding(horizontal = dimens.spaceSm + 2.dp, vertical = 5.dp),
@@ -543,9 +618,9 @@ fun FastLaneResultDialog(
 
                 if (selectedStatus == EntryStatus.ACTIVE) {
                     Surface(
-                        color = AquaMidnight.copy(alpha = 0.85f),
+                        color = AquaSurfaceElevated,
                         shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, AquaCyan.copy(alpha = 0.6f)),
+                        border = BorderStroke(1.dp, AquaCyan.copy(alpha = 0.45f)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(

@@ -62,7 +62,9 @@ data class AdaptiveDimens(
     val metricValueSp: TextUnit = 19.sp,
     val timePillSp: TextUnit = 14.sp,
     val timeReadoutSp: TextUnit = 22.sp
-)
+) {
+    val isTablet: Boolean get() = screenPadding >= 20.dp
+}
 
 val LocalAdaptiveDimens = compositionLocalOf { AdaptiveDimens() }
 

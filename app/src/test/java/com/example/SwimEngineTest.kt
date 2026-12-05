@@ -94,4 +94,15 @@ class SwimEngineTest {
         val roundTrip = ReportGenerator.importWorkspaceJson(json).getOrThrow()
         assertEquals(ws.meet.name, roundTrip.meet.name)
     }
+
+    @Test
+    fun appUpdateChecker_comparesSemanticVersionsCorrectly() {
+        assertEquals("1.0.3", AppUpdateChecker.normalizeVersion("v1.0.3"))
+        assertEquals("2.1.0", AppUpdateChecker.normalizeVersion("V2.1.0-rc1"))
+        assertTrue(AppUpdateChecker.isNewerVersion("v1.0.3", "1.0.2"))
+        assertTrue(AppUpdateChecker.isNewerVersion("1.1.0", "1.0.9"))
+        assertTrue(AppUpdateChecker.isNewerVersion("2.0.0", "1.9.9"))
+        assertFalse(AppUpdateChecker.isNewerVersion("v1.0.2", "1.0.2"))
+        assertFalse(AppUpdateChecker.isNewerVersion("1.0.1", "1.0.2"))
+    }
 }

@@ -349,7 +349,7 @@ fun LiveBoardExportsScreen(
                                 }
 
                                 Surface(
-                                    color = AquaMidnight.copy(alpha = 0.85f),
+                                    color = AquaSurfaceElevated,
                                     shape = RoundedCornerShape(10.dp),
                                     border = BorderStroke(1.dp, GlassBorderSubtle),
                                     modifier = Modifier.fillMaxWidth()
@@ -438,7 +438,7 @@ fun LiveBoardExportsScreen(
                                 }
 
                                 Surface(
-                                    color = AquaMidnight.copy(alpha = 0.85f),
+                                    color = AquaSurfaceElevated,
                                     shape = RoundedCornerShape(10.dp),
                                     border = BorderStroke(1.dp, GlassBorderSubtle),
                                     modifier = Modifier.fillMaxWidth()

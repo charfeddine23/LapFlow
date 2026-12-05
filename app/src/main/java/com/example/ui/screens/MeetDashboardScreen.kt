@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -11,11 +12,17 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import com.example.BuildConfig
+import com.example.engine.AppUpdateChecker
+import com.example.engine.AppUpdateStatus
 import com.example.model.*
 import com.example.ui.components.*
 import com.example.ui.theme.*
@@ -39,6 +46,7 @@ fun MeetDashboardScreen(
     modifier: Modifier = Modifier
 ) {
     val dimens = LocalAdaptiveDimens.current
+    val context = LocalContext.current
     var activeTab by remember { mutableStateOf(DashboardTab.SESSIONS_EVENTS) }
     var showNewMeetDialog by remember { mutableStateOf(false) }
     var showAddSessionDialog by remember { mutableStateOf(false) }
@@ -171,6 +179,65 @@ fun MeetDashboardScreen(
                 }
             }
 
+            // Update Available Alert Banner
+            val availableUpdate = uiState.appUpdateStatus as? AppUpdateStatus.UpdateAvailable
+            if (availableUpdate != null) {
+                item {
+                    GlassCard(
+                        elevated = true,
+                        accentBorder = AquaGold,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(dimens.cardPadding),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.NewReleases,
+                                contentDescription = "Update Available",
+                                tint = AquaGold
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Update ${availableUpdate.latestRelease.tagName} Available",
+                                    color = AquaGold,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "Current v${availableUpdate.currentVersion} • Download signed APK from GitHub Releases",
+                                    color = AquaTextSecondary,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Button(
+                                onClick = {
+                                    val url = availableUpdate.latestRelease.apkDownloadUrl
+                                        ?: availableUpdate.latestRelease.releasePageUrl
+                                    AppUpdateChecker.openReleasePage(context, url)
+                                },
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("dashboard_download_update_button"),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = AquaGold,
+                                    contentColor = Color.White
+                                )
+                            ) {
+                                Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Update")
+                            }
+                        }
+                    }
+                }
+            }
+
             // Responsive KPI Metrics Grid (1 col on tiny screens, 2 cols on phones, 4 cols on tablets)
             item {
                 val metricItems = listOf(
@@ -271,12 +338,14 @@ fun MeetDashboardScreen(
                                 horizontalArrangement = Arrangement.spacedBy(dimens.spaceSm)
                             ) {
                                 rowEvents.forEach { event ->
-                                    val entryCount = ws.entries.count { it.eventId == event.id && it.status == EntryStatus.ACTIVE }
+                                    val eventEntries = ws.entries.filter { it.eventId == event.id && it.status == EntryStatus.ACTIVE }
                                     val sess = ws.sessions.find { it.id == event.sessionId }
                                     EventScheduleGlassCard(
                                         event = event,
-                                        sessionNumber = sess?.sessionNumber ?: 1,
-                                        entryCount = entryCount,
+                                        meet = ws.meet,
+                                        session = sess,
+                                        eventEntries = eventEntries,
+                                        clubs = ws.clubs,
                                         onOpenSeeding = { onOpenEventInSeeding(event.id) },
                                         onOpenTiming = { onOpenEventInTiming(event.id) },
                                         modifier = Modifier.weight(1f)
@@ -422,6 +491,13 @@ fun MeetDashboardScreen(
                             viewModel.updateMeetDetails(name, venue, city, start, cutoff, course, ruleset, lanes, strat)
                         })
                     }
+                    item {
+                        AppUpdatesSetupCard(
+                            status = uiState.appUpdateStatus,
+                            onCheckNow = { viewModel.checkForAppUpdates(silent = false) },
+                            onOpenDownload = { url -> AppUpdateChecker.openReleasePage(context, url) }
+                        )
+                    }
                 }
             }
         }
@@ -485,21 +561,167 @@ fun MeetDashboardScreen(
 @Composable
 private fun EventScheduleGlassCard(
     event: SwimEvent,
-    sessionNumber: Int,
-    entryCount: Int,
+    meet: Meet,
+    session: Session?,
+    eventEntries: List<SwimEntry>,
+    clubs: List<Club>,
     onOpenSeeding: () -> Unit,
     onOpenTiming: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val dimens = LocalAdaptiveDimens.current
+    val allLanes = event.heats.flatMap { it.lanes }
+    val resultTimes = allLanes.mapNotNull { it.resultTimeMs }.sorted()
+    val seedTimes = eventEntries.mapNotNull { it.effectiveSeedTimeMs }.sorted()
+    val displayTimes = if (resultTimes.size >= 2) resultTimes else seedTimes
+    val leadTimeMs = resultTimes.firstOrNull() ?: seedTimes.firstOrNull()
+    val brokenRecordCount = allLanes.sumOf { it.brokenRecords.size }
+    val clubBadges = eventEntries
+        .mapNotNull { ent -> clubs.find { it.id == ent.clubId }?.code?.firstOrNull()?.uppercaseChar() }
+        .distinct()
+        .ifEmpty { listOf('L', 'F') }
+        .take(4)
+
+    val sparkValues = if (displayTimes.size >= 2) {
+        displayTimes.take(16).map { it.toFloat() }
+    } else {
+        listOf(51.4f, 49.8f, 50.3f, 48.9f, 49.2f, 47.8f)
+    }
+    val minLabel = displayTimes.firstOrNull()?.let { TimeFormatters.formatSwimTime(it) } ?: "47.2"
+    val maxLabel = displayTimes.lastOrNull()?.let { TimeFormatters.formatSwimTime(it) } ?: "54.0"
+
     GlassCard(
         modifier = modifier,
+        elevated = true,
         accentBorder = if (event.status == EventStatus.IN_PROGRESS) AquaCyan else null
     ) {
         Column(
             modifier = Modifier.padding(dimens.cardPadding),
             verticalArrangement = Arrangement.spacedBy(dimens.spaceSm)
         ) {
+            // Card Header: Circular Avatar Crest + Title + Timestamp & Location Pin
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(androidx.compose.foundation.shape.CircleShape)
+                            .background(
+                                androidx.compose.ui.graphics.Brush.linearGradient(
+                                    listOf(NavBarGradientStart, NavBarGradientEnd)
+                                )
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "E${event.eventNumber}",
+                            color = androidx.compose.ui.graphics.Color.White,
+                            style = TabularTimeStyle.copy(
+                                fontSize = MaterialTheme.typography.labelLarge.fontSize,
+                                fontWeight = FontWeight.Bold
+                            )
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Session ${session?.sessionNumber ?: 1} • ${meet.course.label}",
+                            color = AquaTextPrimary,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "${session?.dateIso ?: meet.startDateIso} at ${session?.startTime ?: "09:00"}",
+                            color = AquaTextMuted,
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1
+                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.LocationOn,
+                                contentDescription = null,
+                                tint = AquaTextMuted,
+                                modifier = Modifier.size(12.dp)
+                            )
+                            Text(
+                                text = meet.venue,
+                                color = AquaTextMuted,
+                                style = MaterialTheme.typography.labelSmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.width(6.dp))
+                EventStatusBadge(status = event.status)
+            }
+
+            // Bold Event Title matching Feed activity title
+            Text(
+                text = "${event.title} (${event.heatFormat.label})",
+                color = AquaTextPrimary,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+
+            // 3-Column Metric Row matching Distance / Duration / Pace
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Bottom
+            ) {
+                Column(modifier = Modifier.weight(1.2f)) {
+                    Text("Lead Time", color = AquaTextMuted, style = MaterialTheme.typography.labelSmall)
+                    Text(
+                        text = TimeFormatters.formatSwimTime(leadTimeMs),
+                        color = AquaTextPrimary,
+                        style = TabularTimeStyle.copy(fontSize = dimens.metricValueSp, fontWeight = FontWeight.Bold),
+                        maxLines = 1
+                    )
+                }
+                Column(modifier = Modifier.weight(0.9f)) {
+                    Text("Distance", color = AquaTextMuted, style = MaterialTheme.typography.labelSmall)
+                    Text(
+                        text = "${event.distanceMeters}m",
+                        color = AquaTextPrimary,
+                        style = TabularTimeStyle.copy(fontSize = dimens.timePillSp, fontWeight = FontWeight.SemiBold),
+                        maxLines = 1
+                    )
+                }
+                Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.End) {
+                    Text("Pool Format", color = AquaTextMuted, style = MaterialTheme.typography.labelSmall)
+                    Text(
+                        text = "${event.heats.size} Heats • ${meet.laneCount}L",
+                        color = AquaTextPrimary,
+                        style = TabularTimeStyle.copy(fontSize = dimens.timePillSp, fontWeight = FontWeight.SemiBold),
+                        maxLines = 1
+                    )
+                }
+            }
+
+            // Clean area sparkline chart inside card
+            LapFlowFeedSparkline(
+                values = sparkValues,
+                minLabel = minLabel,
+                maxLabel = maxLabel
+            )
+
+            // Club avatar stack & summary row
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -507,67 +729,79 @@ private fun EventScheduleGlassCard(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.weight(1f)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Surface(
-                        color = AquaSurfaceHigh.copy(alpha = 0.85f),
-                        shape = RoundedCornerShape(8.dp)
-                    ) {
-                        Text(
-                            text = "E${event.eventNumber}",
-                            color = AquaCyan,
-                            style = TabularTimeStyle.copy(
-                                fontSize = MaterialTheme.typography.labelLarge.fontSize,
-                                fontWeight = FontWeight.Bold
-                            ),
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                        )
+                    val badgeColors = listOf(AquaCyan, AquaEmerald, AquaGold, AquaCoral)
+                    Row(horizontalArrangement = Arrangement.spacedBy((-6).dp)) {
+                        clubBadges.forEachIndexed { idx, letter ->
+                            Box(
+                                modifier = Modifier
+                                    .size(22.dp)
+                                    .clip(androidx.compose.foundation.shape.CircleShape)
+                                    .background(badgeColors[idx % badgeColors.size]),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = letter.toString(),
+                                    color = androidx.compose.ui.graphics.Color.White,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
                     }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = event.title,
-                            color = AquaTextPrimary,
-                            style = MaterialTheme.typography.titleMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = "S$sessionNumber • ${event.heatFormat.label} • $entryCount entries • ${event.heats.size} heats",
-                            color = AquaTextSecondary,
-                            style = MaterialTheme.typography.bodySmall,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
+                    Text(
+                        text = "${eventEntries.size} swimmers competing",
+                        color = AquaTextSecondary,
+                        style = MaterialTheme.typography.labelMedium
+                    )
                 }
-                Spacer(Modifier.width(6.dp))
-                EventStatusBadge(status = event.status)
+                Text(
+                    text = if (brokenRecordCount > 0) "$brokenRecordCount records" else "${event.heats.size} heats",
+                    color = if (brokenRecordCount > 0) AquaGold else AquaTextMuted,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = if (brokenRecordCount > 0) FontWeight.Bold else FontWeight.Normal
+                )
             }
 
+            HorizontalDivider(color = GlassBorderSubtle)
+
+            // 2-Button clean footer matching High Five / Comment bar
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                OutlinedButton(
+                TextButton(
                     onClick = onOpenSeeding,
                     modifier = Modifier.weight(1f)
                 ) {
-                    Icon(Icons.Filled.FormatListNumbered, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("Entries & Seed", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                Button(
-                    onClick = onOpenTiming,
-                    modifier = Modifier.weight(1f),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = if (event.status == EventStatus.IN_PROGRESS) AquaCyan else AquaCyanContainer,
-                        contentColor = if (event.status == EventStatus.IN_PROGRESS) AquaMidnight else AquaCyan
+                    Icon(
+                        Icons.Filled.FormatListNumbered,
+                        contentDescription = null,
+                        tint = AquaCyan,
+                        modifier = Modifier.size(18.dp)
                     )
+                    Spacer(Modifier.width(6.dp))
+                    Text("Seed & Start List", color = AquaCyan, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                }
+                TextButton(
+                    onClick = onOpenTiming,
+                    modifier = Modifier.weight(1f)
                 ) {
-                    Icon(Icons.Filled.Timer, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("Timing", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Icon(
+                        Icons.Filled.Timer,
+                        contentDescription = null,
+                        tint = if (event.status == EventStatus.IN_PROGRESS) AquaCyan else AquaTextSecondary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        "Results & Timing",
+                        color = if (event.status == EventStatus.IN_PROGRESS) AquaCyan else AquaTextSecondary,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1
+                    )
                 }
             }
         }
@@ -877,6 +1111,109 @@ private fun AddSwimmerDialog(
                     TextButton(onClick = onDismiss) { Text("Cancel") }
                     Spacer(Modifier.width(8.dp))
                     Button(onClick = { onAdd(clubId, first, last, dob, gender, license) }) { Text("Register") }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AppUpdatesSetupCard(
+    status: AppUpdateStatus,
+    onCheckNow: () -> Unit,
+    onOpenDownload: (String) -> Unit
+) {
+    val dimens = LocalAdaptiveDimens.current
+    val accent = when (status) {
+        is AppUpdateStatus.UpdateAvailable -> AquaGold
+        is AppUpdateStatus.UpToDate -> AquaEmerald
+        is AppUpdateStatus.Error -> AquaCoral
+        else -> AquaCyan
+    }
+
+    GlassCard(
+        elevated = true,
+        accentBorder = accent.copy(alpha = 0.6f),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(dimens.cardPadding),
+            verticalArrangement = Arrangement.spacedBy(dimens.spaceSm)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(Icons.Filled.SystemUpdate, contentDescription = null, tint = accent)
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Lap Flow App Updates",
+                        color = AquaTextPrimary,
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                    Text(
+                        text = "Installed v${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE}) • ${AppUpdateChecker.REPO_OWNER}/${AppUpdateChecker.REPO_NAME}",
+                        color = AquaTextSecondary,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            }
+
+            val summaryText = when (status) {
+                AppUpdateStatus.Idle -> "Tap Check Now to verify GitHub Releases for newer builds."
+                AppUpdateStatus.Checking -> "Checking GitHub Releases..."
+                is AppUpdateStatus.UpToDate -> status.latestRelease?.let {
+                    "Up to date with ${it.tagName}."
+                } ?: "Up to date. No published releases found yet."
+                is AppUpdateStatus.UpdateAvailable ->
+                    "New release ${status.latestRelease.tagName} is ready (${status.latestRelease.apkName ?: "APK"})."
+                is AppUpdateStatus.Error -> "Check failed: ${status.message}"
+            }
+            Text(
+                text = summaryText,
+                color = if (status is AppUpdateStatus.UpdateAvailable) AquaGold else AquaTextSecondary,
+                style = MaterialTheme.typography.bodySmall
+            )
+
+            @OptIn(ExperimentalLayoutApi::class)
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedButton(
+                    onClick = onCheckNow,
+                    enabled = status != AppUpdateStatus.Checking,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("setup_check_updates_button")
+                ) {
+                    Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Check for Updates")
+                }
+
+                val targetUrl = when (status) {
+                    is AppUpdateStatus.UpdateAvailable ->
+                        status.latestRelease.apkDownloadUrl ?: status.latestRelease.releasePageUrl
+                    is AppUpdateStatus.UpToDate ->
+                        status.latestRelease?.releasePageUrl ?: AppUpdateChecker.RELEASES_PAGE_URL
+                    else -> AppUpdateChecker.RELEASES_PAGE_URL
+                }
+
+                Button(
+                    onClick = { onOpenDownload(targetUrl) },
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("setup_open_releases_button"),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (status is AppUpdateStatus.UpdateAvailable) AquaGold else AquaCyanContainer,
+                        contentColor = if (status is AppUpdateStatus.UpdateAvailable) androidx.compose.ui.graphics.Color.White else AquaCyan
+                    )
+                ) {
+                    Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(if (status is AppUpdateStatus.UpdateAvailable) "Download Update" else "GitHub Releases")
                 }
             }
         }

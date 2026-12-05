@@ -15,6 +15,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -240,7 +241,7 @@ fun TimingConsoleScreen(
                                         modifier = Modifier.testTag("mark_official_button"),
                                         colors = ButtonDefaults.buttonColors(
                                             containerColor = AquaEmerald,
-                                            contentColor = AquaMidnight
+                                            contentColor = Color.White
                                         )
                                     ) {
                                         Icon(Icons.Filled.Verified, contentDescription = null, modifier = Modifier.size(16.dp))

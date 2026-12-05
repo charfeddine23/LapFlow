@@ -1,3 +1,10 @@
 <resources>
     <string name="app_name">Lap Flow</string>
+    <string name="onboarding_enter_cta">Get Started</string>
+    <string name="search_meet">Search Swimmers &amp; Events</string>
+    <string name="app_updates_title">App Updates</string>
+    <string name="check_for_updates">Check Now</string>
+    <string name="download_release">Download Release</string>
+    <string name="open_github_releases">Open Releases</string>
+    <string name="close_label">Close</string>
 </resources>

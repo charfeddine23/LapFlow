@@ -68,16 +68,6 @@ jobs:
           echo "app_name=${APP_NAME}" >> "$GITHUB_OUTPUT"
           echo "tag_name=v${NEW_NAME}" >> "$GITHUB_OUTPUT"
 
-      - name: Commit bumped version
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add version.properties
-          if ! git diff --cached --quiet; then
-            git commit -m "chore: bump version to v${{ steps.version.outputs.version_name }} (${{ steps.version.outputs.version_code }}) [skip ci]"
-            git push || echo "Warning: could not push version.properties (check branch protection)."
-          fi
-
       - name: Configure persistent signing keystore
         id: signing
         env:
@@ -86,17 +76,35 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_PASSWORD" ]; then
-            echo "$KEYSTORE_BASE64" | base64 --decode > "${{ github.workspace }}/my-upload-key.jks"
+            printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > "${{ github.workspace }}/my-upload-key.jks"
+            if [ ! -s "${{ github.workspace }}/my-upload-key.jks" ]; then
+              echo "::error::Decoded release keystore is empty."
+              exit 1
+            fi
             echo "KEYSTORE_PATH=${{ github.workspace }}/my-upload-key.jks" >> "$GITHUB_ENV"
             echo "STORE_PASSWORD=${KEYSTORE_PASSWORD}" >> "$GITHUB_ENV"
             echo "KEY_PASSWORD=${KEY_PASSWORD}" >> "$GITHUB_ENV"
             echo "build_type=release" >> "$GITHUB_OUTPUT"
           else
             if [ -f "${{ github.workspace }}/debug.keystore.base64" ]; then
-              base64 --decode "${{ github.workspace }}/debug.keystore.base64" > "${{ github.workspace }}/debug.keystore"
+              tr -d '[:space:]' < "${{ github.workspace }}/debug.keystore.base64" | base64 --decode > "${{ github.workspace }}/debug.keystore" || true
+            fi
+            if [ ! -s "${{ github.workspace }}/debug.keystore" ]; then
+              echo "Generating persistent debug.keystore via keytool..."
+              rm -f "${{ github.workspace }}/debug.keystore"
+              keytool -genkeypair -v \
+                -keystore "${{ github.workspace }}/debug.keystore" \
+                -storepass android \
+                -alias androiddebugkey \
+                -keypass android \
+                -keyalg RSA \
+                -keysize 2048 \
+                -validity 10000 \
+                -dname "CN=Android Debug,O=Android,C=US"
+              base64 -w 0 "${{ github.workspace }}/debug.keystore" > "${{ github.workspace }}/debug.keystore.base64"
             fi
             echo "build_type=debug" >> "$GITHUB_OUTPUT"
-            echo "Using persistent repository debug.keystore.base64 for consistent in-place upgrades."
+            echo "Using persistent debug.keystore for consistent APK signing."
           fi
 
       - name: Build signed APK
@@ -120,6 +128,19 @@ jobs:
           cp "$APK_SRC" "$FINAL_APK"
           echo "apk_path=${FINAL_APK}" >> "$GITHUB_OUTPUT"
 
+      - name: Commit bumped version
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add version.properties
+          if [ -f "${{ github.workspace }}/debug.keystore.base64" ]; then
+            git add debug.keystore.base64
+          fi
+          if ! git diff --cached --quiet; then
+            git commit -m "chore: bump version to v${{ steps.version.outputs.version_name }} (${{ steps.version.outputs.version_code }}) [skip ci]"
+            git push || echo "Warning: could not push version.properties (check branch protection)."
+          fi
+
       - name: Prevent duplicate tags & remove older releases
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -141,7 +162,7 @@ jobs:
           name: "${{ steps.version.outputs.app_name }} ${{ steps.version.outputs.tag_name }}"
           body: |
             Automated Release **${{ steps.version.outputs.tag_name }}** (`versionCode`: `${{ steps.version.outputs.version_code }}`).
-            Signed with the permanent release keystore for direct in-place updates.
+            Signed with the permanent keystore for direct in-place updates.
           files: |
             release-artifacts/*.apk
           make_latest: true

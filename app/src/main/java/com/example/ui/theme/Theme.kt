@@ -3,23 +3,24 @@ package com.example.ui.theme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
-import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
-private val AquaDarkColorScheme = darkColorScheme(
+private val AquaLightColorScheme = lightColorScheme(
     primary = AquaCyan,
-    onPrimary = AquaMidnight,
+    onPrimary = Color.White,
     primaryContainer = AquaCyanContainer,
     onPrimaryContainer = AquaOnCyanContainer,
     secondary = AquaElectricBlue,
-    onSecondary = AquaMidnight,
+    onSecondary = Color.White,
     secondaryContainer = AquaBlueContainer,
     onSecondaryContainer = AquaTextPrimary,
     tertiary = AquaGold,
-    onTertiary = AquaMidnight,
+    onTertiary = Color.White,
     tertiaryContainer = AquaGoldContainer,
     onTertiaryContainer = AquaGold,
     background = AquaMidnight,
@@ -28,15 +29,15 @@ private val AquaDarkColorScheme = darkColorScheme(
     onSurface = AquaTextPrimary,
     surfaceVariant = AquaSurfaceElevated,
     onSurfaceVariant = AquaTextSecondary,
-    surfaceContainerLowest = AquaMidnight,
-    surfaceContainerLow = AquaSurface,
-    surfaceContainer = AquaSurfaceElevated,
+    surfaceContainerLowest = AquaSurface,
+    surfaceContainerLow = AquaSurfaceElevated,
+    surfaceContainer = AquaMidnight,
     surfaceContainerHigh = AquaSurfaceHigh,
     surfaceContainerHighest = AquaBorder,
     outline = AquaBorder,
-    outlineVariant = AquaBorder.copy(alpha = 0.6f),
+    outlineVariant = GlassBorderSubtle,
     error = AquaCoral,
-    onError = AquaTextPrimary,
+    onError = Color.White,
     errorContainer = AquaCoralContainer,
     onErrorContainer = AquaCoral
 )
@@ -50,7 +51,7 @@ fun AquaDeskTheme(
     val shapes = remember(adaptiveDimens.cardRadius, adaptiveDimens.heroRadius) {
         Shapes(
             extraSmall = RoundedCornerShape(6.dp),
-            small = RoundedCornerShape(8.dp),
+            small = RoundedCornerShape(10.dp),
             medium = RoundedCornerShape(adaptiveDimens.cardRadius),
             large = RoundedCornerShape(adaptiveDimens.heroRadius),
             extraLarge = RoundedCornerShape(24.dp)
@@ -59,7 +60,7 @@ fun AquaDeskTheme(
 
     CompositionLocalProvider(LocalAdaptiveDimens provides adaptiveDimens) {
         MaterialTheme(
-            colorScheme = AquaDarkColorScheme,
+            colorScheme = AquaLightColorScheme,
             typography = typography,
             shapes = shapes,
             content = content
