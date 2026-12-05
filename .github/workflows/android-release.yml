@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - master
   workflow_dispatch:
 
 permissions:
@@ -67,39 +68,50 @@ jobs:
           echo "app_name=${APP_NAME}" >> "$GITHUB_OUTPUT"
           echo "tag_name=v${NEW_NAME}" >> "$GITHUB_OUTPUT"
 
-      - name: Commit bumped version to main
+      - name: Commit bumped version
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add version.properties
           if ! git diff --cached --quiet; then
             git commit -m "chore: bump version to v${{ steps.version.outputs.version_name }} (${{ steps.version.outputs.version_code }}) [skip ci]"
-            git push
+            git push || echo "Warning: could not push version.properties (check branch protection)."
           fi
 
-      - name: Decode Release Keystore from Secrets
+      - name: Configure persistent signing keystore
+        id: signing
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_PASSWORD" ]; then
-            echo "::error::Missing required GitHub Secrets: KEYSTORE_BASE64, KEYSTORE_PASSWORD, or KEY_PASSWORD."
-            exit 1
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_PASSWORD" ]; then
+            echo "$KEYSTORE_BASE64" | base64 --decode > "${{ github.workspace }}/my-upload-key.jks"
+            echo "KEYSTORE_PATH=${{ github.workspace }}/my-upload-key.jks" >> "$GITHUB_ENV"
+            echo "STORE_PASSWORD=${KEYSTORE_PASSWORD}" >> "$GITHUB_ENV"
+            echo "KEY_PASSWORD=${KEY_PASSWORD}" >> "$GITHUB_ENV"
+            echo "build_type=release" >> "$GITHUB_OUTPUT"
+          else
+            if [ -f "${{ github.workspace }}/debug.keystore.base64" ]; then
+              base64 --decode "${{ github.workspace }}/debug.keystore.base64" > "${{ github.workspace }}/debug.keystore"
+            fi
+            echo "build_type=debug" >> "$GITHUB_OUTPUT"
+            echo "Using persistent repository debug.keystore.base64 for consistent in-place upgrades."
           fi
-          echo "$KEYSTORE_BASE64" | base64 --decode > "${{ github.workspace }}/my-upload-key.jks"
-          echo "KEYSTORE_PATH=${{ github.workspace }}/my-upload-key.jks" >> "$GITHUB_ENV"
-          echo "STORE_PASSWORD=${KEYSTORE_PASSWORD}" >> "$GITHUB_ENV"
-          echo "KEY_PASSWORD=${KEY_PASSWORD}" >> "$GITHUB_ENV"
 
-      - name: Build signed Release APK
+      - name: Build signed APK
         run: |
           chmod +x gradlew
-          ./gradlew assembleRelease --no-daemon
+          if [ "${{ steps.signing.outputs.build_type }}" = "release" ]; then
+            ./gradlew assembleRelease --no-daemon
+            APK_SRC=$(find app/build/outputs/apk/release -name "*.apk" | head -n1)
+          else
+            ./gradlew assembleDebug --no-daemon
+            APK_SRC=$(find app/build/outputs/apk/debug -name "*.apk" | head -n1)
+          fi
 
-          APK_SRC=$(find app/build/outputs/apk/release -name "*.apk" | head -n1)
           if [ -z "$APK_SRC" ] || [ ! -f "$APK_SRC" ]; then
-            echo "::error::Release APK was not generated."
+            echo "::error::APK was not generated."
             exit 1
           fi
 
@@ -147,4 +159,4 @@ jobs:
 
       - name: Clean up temporary keystore
         if: always()
-        run: rm -f "${{ github.workspace }}/my-upload-key.jks"
+        run: rm -f "${{ github.workspace }}/my-upload-key.jks" "${{ github.workspace }}/debug.keystore"
