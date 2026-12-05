@@ -1,10 +1,22 @@
 package com.example.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -22,8 +34,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -37,11 +52,11 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.BuildConfig
 import com.example.engine.AppUpdateChecker
 import com.example.engine.AppUpdateStatus
-import com.example.model.CourseType
 import com.example.model.EventStatus
-import com.example.model.MeetRuleset
 import com.example.ui.components.AuroraGlassBackdrop
+import com.example.ui.components.CreateMeetSheet
 import com.example.ui.components.GlassCard
+import com.example.ui.components.luxSpringPress
 import com.example.ui.i18n.AppLanguage
 import com.example.ui.i18n.AppStrings
 import com.example.ui.i18n.LanguagePrefs
@@ -275,48 +290,64 @@ fun AquaDeskApp(
                                         .fillMaxSize()
                                         .widthIn(max = 1280.dp)
 
-                                    when (currentSection) {
-                                        AppSection.DASHBOARD -> MeetDashboardScreen(
-                                            uiState = uiState,
-                                            viewModel = viewModel,
-                                            onOpenEventInSeeding = { eventId ->
-                                                viewModel.selectEvent(eventId)
-                                                currentSection = AppSection.SEEDING
-                                            },
-                                            onOpenEventInTiming = { eventId ->
-                                                viewModel.selectEvent(eventId)
-                                                currentSection = AppSection.TIMING
-                                            },
-                                            modifier = contentModifier
-                                        )
+                                    AnimatedContent(
+                                        targetState = currentSection,
+                                        transitionSpec = {
+                                            val forward = targetState.ordinal >= initialState.ordinal
+                                            val enterSlide = slideInHorizontally(
+                                                animationSpec = tween(260, easing = FastOutSlowInEasing)
+                                            ) { fullWidth -> if (forward) fullWidth / 10 else -fullWidth / 10 }
+                                            val exitSlide = slideOutHorizontally(
+                                                animationSpec = tween(200, easing = FastOutSlowInEasing)
+                                            ) { fullWidth -> if (forward) -fullWidth / 12 else fullWidth / 12 }
+                                            (fadeIn(tween(240)) + enterSlide) togetherWith (fadeOut(tween(180)) + exitSlide)
+                                        },
+                                        modifier = contentModifier,
+                                        label = "section_transition"
+                                    ) { section ->
+                                        when (section) {
+                                            AppSection.DASHBOARD -> MeetDashboardScreen(
+                                                uiState = uiState,
+                                                viewModel = viewModel,
+                                                onOpenEventInSeeding = { eventId ->
+                                                    viewModel.selectEvent(eventId)
+                                                    currentSection = AppSection.SEEDING
+                                                },
+                                                onOpenEventInTiming = { eventId ->
+                                                    viewModel.selectEvent(eventId)
+                                                    currentSection = AppSection.TIMING
+                                                },
+                                                modifier = Modifier.fillMaxSize()
+                                            )
 
-                                        AppSection.SEEDING -> EventsSeedingScreen(
-                                            uiState = uiState,
-                                            viewModel = viewModel,
-                                            onGoToTiming = { eventId ->
-                                                viewModel.selectEvent(eventId)
-                                                currentSection = AppSection.TIMING
-                                            },
-                                            modifier = contentModifier
-                                        )
+                                            AppSection.SEEDING -> EventsSeedingScreen(
+                                                uiState = uiState,
+                                                viewModel = viewModel,
+                                                onGoToTiming = { eventId ->
+                                                    viewModel.selectEvent(eventId)
+                                                    currentSection = AppSection.TIMING
+                                                },
+                                                modifier = Modifier.fillMaxSize()
+                                            )
 
-                                        AppSection.TIMING -> TimingConsoleScreen(
-                                            uiState = uiState,
-                                            viewModel = viewModel,
-                                            modifier = contentModifier
-                                        )
+                                            AppSection.TIMING -> TimingConsoleScreen(
+                                                uiState = uiState,
+                                                viewModel = viewModel,
+                                                modifier = Modifier.fillMaxSize()
+                                            )
 
-                                        AppSection.STANDINGS -> RecordsStandingsScreen(
-                                            uiState = uiState,
-                                            viewModel = viewModel,
-                                            modifier = contentModifier
-                                        )
+                                            AppSection.STANDINGS -> RecordsStandingsScreen(
+                                                uiState = uiState,
+                                                viewModel = viewModel,
+                                                modifier = Modifier.fillMaxSize()
+                                            )
 
-                                        AppSection.LIVE_EXPORTS -> LiveBoardExportsScreen(
-                                            uiState = uiState,
-                                            viewModel = viewModel,
-                                            modifier = contentModifier
-                                        )
+                                            AppSection.LIVE_EXPORTS -> LiveBoardExportsScreen(
+                                                uiState = uiState,
+                                                viewModel = viewModel,
+                                                modifier = Modifier.fillMaxSize()
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -346,20 +377,23 @@ fun AquaDeskApp(
                 }
 
                 if (showQuickCreateDialog) {
-                    QuickCreateMeetDialog(
-                        onCreate = { name, venue, city ->
+                    CreateMeetSheet(
+                        onDismiss = { showQuickCreateDialog = false },
+                        onCreate = { name, venue, city, course, lanes, ruleset, startDateIso, strategy, sessionCount ->
                             viewModel.createNewMeet(
                                 name = name,
                                 venue = venue,
                                 city = city,
-                                course = CourseType.LCM_50,
-                                laneCount = 8,
-                                ruleset = MeetRuleset.FINA_AQUATICS
+                                course = course,
+                                laneCount = lanes,
+                                ruleset = ruleset,
+                                startDateIso = startDateIso,
+                                seedingStrategy = strategy,
+                                sessionCount = sessionCount
                             )
                             currentSection = AppSection.DASHBOARD
                             showQuickCreateDialog = false
-                        },
-                        onDismiss = { showQuickCreateDialog = false }
+                        }
                     )
                 }
 
@@ -389,6 +423,7 @@ private fun LapFlowBlueBottomBar(
     onSelectSection: (AppSection) -> Unit
 ) {
     val strings = LocalAppStrings.current
+    val haptics = LocalHapticFeedback.current
     Surface(
         color = Color.Transparent,
         shadowElevation = 8.dp
@@ -412,18 +447,40 @@ private fun LapFlowBlueBottomBar(
                 navItems.forEach { item ->
                     val selected = currentSection == item.section
                     val title = item.titleSelector(strings)
+                    val interactionSource = remember { MutableInteractionSource() }
+                    val itemScale by animateFloatAsState(
+                        targetValue = if (selected) 1.0f else 0.94f,
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                            stiffness = Spring.StiffnessMediumLow
+                        ),
+                        label = "nav_scale_${item.section.route}"
+                    )
                     val cardModifier = Modifier
                         .weight(1f)
                         .minimumInteractiveComponentSize()
+                        .graphicsLayer {
+                            scaleX = itemScale
+                            scaleY = itemScale
+                        }
+                        .luxSpringPress(interactionSource, pressedScale = 0.92f)
                         .clip(RoundedCornerShape(14.dp))
-                        .clickable { onSelectSection(item.section) }
+                        .clickable(
+                            interactionSource = interactionSource,
+                            indication = null
+                        ) {
+                            if (!selected) {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            }
+                            onSelectSection(item.section)
+                        }
                         .testTag("nav_${item.section.route}")
 
                     if (selected) {
                         Surface(
                             color = Color.White,
                             shape = RoundedCornerShape(14.dp),
-                            shadowElevation = 3.dp,
+                            shadowElevation = 4.dp,
                             modifier = cardModifier
                         ) {
                             Column(
@@ -678,58 +735,6 @@ private fun QuickMeetSearchDialog(
     }
 }
 
-@Composable
-private fun QuickCreateMeetDialog(
-    onCreate: (String, String, String) -> Unit,
-    onDismiss: () -> Unit
-) {
-    val strings = LocalAppStrings.current
-    var name by remember { mutableStateOf("") }
-    var venue by remember { mutableStateOf("") }
-    var city by remember { mutableStateOf("") }
-
-    Dialog(onDismissRequest = onDismiss) {
-        GlassCard(elevated = true, accentBorder = AquaCyan) {
-            Column(
-                modifier = Modifier.padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Text(strings.createNewMeetTitle, color = AquaTextPrimary, style = MaterialTheme.typography.titleLarge)
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    label = { Text(strings.meetNameLabel) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = venue,
-                    onValueChange = { venue = it },
-                    label = { Text(strings.venueLabel) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = city,
-                    onValueChange = { city = it },
-                    label = { Text(strings.cityLabel) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = onDismiss) { Text(strings.cancel) }
-                    Spacer(Modifier.width(8.dp))
-                    Button(
-                        onClick = { onCreate(name, venue, city) },
-                        colors = ButtonDefaults.buttonColors(containerColor = AquaCyan, contentColor = Color.White)
-                    ) {
-                        Text(strings.createMeetBtn)
-                    }
-                }
-            }
-        }
-    }
-}
 
 @Composable
 private fun AppUpdateDialog(

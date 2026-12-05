@@ -231,28 +231,42 @@ class MeetViewModel(application: Application) : AndroidViewModel(application) {
         city: String,
         course: CourseType,
         laneCount: Int,
-        ruleset: MeetRuleset
+        ruleset: MeetRuleset,
+        startDateIso: String = "",
+        endDateIso: String = "",
+        seedingStrategy: SeedingStrategy = SeedingStrategy.CIRCLE_SEED_FINALS,
+        sessionCount: Int = 1
     ) {
         val todayIso = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
-        val yearStr = todayIso.take(4)
+        val resolvedStart = startDateIso.trim().ifBlank { todayIso }
+        val resolvedEnd = endDateIso.trim().ifBlank { resolvedStart }
+        val yearStr = resolvedStart.take(4).takeIf { it.length == 4 } ?: todayIso.take(4)
         val id = "meet_${UUID.randomUUID().toString().take(8)}"
         val newMeet = Meet(
             id = id,
             name = name.trim().ifBlank { msg("بطولة سباحة جديدة", "New Swimming Meet") },
             venue = venue.trim(),
             city = city.trim(),
-            startDateIso = todayIso,
-            endDateIso = todayIso,
+            startDateIso = resolvedStart,
+            endDateIso = resolvedEnd,
             ageCutoffDateIso = "$yearStr-12-31",
             course = course,
             ruleset = ruleset,
-            laneCount = laneCount.coerceIn(4, 10)
+            laneCount = laneCount.coerceIn(4, 10),
+            seedingStrategy = seedingStrategy
         )
+        val count = sessionCount.coerceIn(1, 3)
+        val initialSessions = (1..count).map { idx ->
+            val (sName, warm, start) = when (idx) {
+                1 -> Triple(msg("الجلسة 1", "Session 1"), "07:30", "08:30")
+                2 -> Triple(msg("الجلسة 2", "Session 2"), "15:30", "16:30")
+                else -> Triple(msg("الجلسة $idx", "Session $idx"), "08:00", "09:00")
+            }
+            Session("sess_$idx", idx, sName, resolvedStart, warm, start)
+        }
         val ws = MeetWorkspace(
             meet = newMeet,
-            sessions = listOf(
-                Session("sess_1", 1, msg("الجلسة 1", "Session 1"), todayIso, "08:00", "09:00")
-            ),
+            sessions = initialSessions,
             events = emptyList(),
             clubs = emptyList(),
             swimmers = emptyList(),

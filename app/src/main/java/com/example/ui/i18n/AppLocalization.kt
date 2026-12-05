@@ -268,7 +268,26 @@ data class AppStrings(
     val noStandingsYet: String,
     val noRecordsYet: String,
     val noLiveEventsYet: String,
-    val noReportsYet: String
+    val noReportsYet: String,
+    // Fast Creation Sheets
+    val quickTemplatesLabel: String,
+    val templateShortCourse: String,
+    val templateOlympic: String,
+    val templateSprintDual: String,
+    val quickDatesLabel: String,
+    val dateToday: String,
+    val dateTomorrow: String,
+    val dateWeekend: String,
+    val advancedOptionsLabel: String,
+    val initialSessionsLabel: String,
+    val saveAndAddAnotherBtn: String,
+    val livePreviewLabel: String,
+    val quickPresetsLabel: String,
+    val sessionMorningPreset: String,
+    val sessionAfternoonPreset: String,
+    val sessionFinalsPreset: String,
+    val birthYearQuickLabel: String,
+    val codeAutoHint: String
 ) {
     fun courseLabel(course: CourseType): String = if (language == AppLanguage.ARABIC) {
         when (course) {
@@ -667,7 +686,25 @@ val ArabicAppStrings = AppStrings(
     noStandingsYet = "لا توجد نقاط أندية بعد. أضف الأندية واعتمد السباقات لحساب الترتيب.",
     noRecordsYet = "لا توجد أرقام قياسية مسجلة بعد. اضغط على + رقم قياسي للإضافة.",
     noLiveEventsYet = "لا توجد سباقات لعرضها على لوحة النتائج المباشرة بعد.",
-    noReportsYet = "أنشئ بطولة وأضف سباقات لإنشاء التقارير والكشوف."
+    noReportsYet = "أنشئ بطولة وأضف سباقات لإنشاء التقارير والكشوف.",
+    quickTemplatesLabel = "قوالب سريعة للبطولة",
+    templateShortCourse = "حوض قصير 25م",
+    templateOlympic = "أولمبي 50م (8 حارات)",
+    templateSprintDual = "لقاء سريع (6 حارات)",
+    quickDatesLabel = "تاريخ البدء السريع",
+    dateToday = "اليوم",
+    dateTomorrow = "غداً",
+    dateWeekend = "عطلة الأسبوع",
+    advancedOptionsLabel = "خيارات متقدمة (القوانين والجلسات)",
+    initialSessionsLabel = "عدد الجلسات الافتتاحية",
+    saveAndAddAnotherBtn = "حفظ وإضافة آخر",
+    livePreviewLabel = "معاينة السباق",
+    quickPresetsLabel = "إعدادات جاهزة بضغطة واحدة",
+    sessionMorningPreset = "الفترة الصباحية (08:30)",
+    sessionAfternoonPreset = "الفترة المسائية (16:00)",
+    sessionFinalsPreset = "جلسة النهائيات (17:30)",
+    birthYearQuickLabel = "اختيار سريع لسنة الميلاد",
+    codeAutoHint = "يُقترح تلقائياً ويمكنك تعديله"
 )
 
 val EnglishAppStrings = AppStrings(
@@ -895,7 +932,25 @@ val EnglishAppStrings = AppStrings(
     noStandingsYet = "No club standings yet. Add clubs and mark events official to calculate points.",
     noRecordsYet = "No records added yet. Tap + Record to add one.",
     noLiveEventsYet = "No events to display on the live scoreboard yet.",
-    noReportsYet = "Create a meet and add events to generate reports."
+    noReportsYet = "Create a meet and add events to generate reports.",
+    quickTemplatesLabel = "Quick Meet Presets",
+    templateShortCourse = "25m Short Course",
+    templateOlympic = "50m Olympic (8 Lanes)",
+    templateSprintDual = "Sprint Dual (6 Lanes)",
+    quickDatesLabel = "Quick Start Date",
+    dateToday = "Today",
+    dateTomorrow = "Tomorrow",
+    dateWeekend = "Weekend",
+    advancedOptionsLabel = "Advanced (Ruleset, Seeding & Sessions)",
+    initialSessionsLabel = "Initial Sessions",
+    saveAndAddAnotherBtn = "Save & Add Another",
+    livePreviewLabel = "Event Preview",
+    quickPresetsLabel = "One-Tap Presets",
+    sessionMorningPreset = "Morning Prelims (08:30)",
+    sessionAfternoonPreset = "Afternoon Heats (16:00)",
+    sessionFinalsPreset = "Evening Finals (17:30)",
+    birthYearQuickLabel = "Quick Birth Year",
+    codeAutoHint = "Auto-suggested, editable"
 )
 
 fun stringsForLanguage(language: AppLanguage): AppStrings {

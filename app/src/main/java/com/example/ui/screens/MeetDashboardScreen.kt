@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -14,12 +15,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import com.example.BuildConfig
 import com.example.engine.AppUpdateChecker
 import com.example.engine.AppUpdateStatus
@@ -118,16 +120,24 @@ fun MeetDashboardScreen(
                                     )
                                 }
                             }
+                            val ctaInteraction = remember { MutableInteractionSource() }
+                            val haptics = LocalHapticFeedback.current
                             Button(
-                                onClick = { showNewMeetDialog = true },
+                                onClick = {
+                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    showNewMeetDialog = true
+                                },
+                                interactionSource = ctaInteraction,
+                                shape = RoundedCornerShape(14.dp),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .minimumInteractiveComponentSize()
+                                    .height(50.dp)
+                                    .luxSpringPress(ctaInteraction, pressedScale = 0.965f)
                                     .testTag("create_meet_button")
                             ) {
                                 Icon(Icons.Filled.AddCircleOutline, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(8.dp))
-                                Text(strings.createMeetBtn)
+                                Text(strings.createMeetBtn, fontWeight = FontWeight.Bold)
                             }
                         } else {
                             Row(
@@ -605,55 +615,66 @@ fun MeetDashboardScreen(
     }
 
     if (showNewMeetDialog) {
-        NewMeetDialog(
+        CreateMeetSheet(
             onDismiss = { showNewMeetDialog = false },
-            onCreate = { name, venue, city, course, lanes, ruleset ->
-                viewModel.createNewMeet(name, venue, city, course, lanes, ruleset)
+            onCreate = { name, venue, city, course, lanes, ruleset, startDateIso, strategy, sessionCount ->
+                viewModel.createNewMeet(
+                    name = name,
+                    venue = venue,
+                    city = city,
+                    course = course,
+                    laneCount = lanes,
+                    ruleset = ruleset,
+                    startDateIso = startDateIso,
+                    seedingStrategy = strategy,
+                    sessionCount = sessionCount
+                )
                 showNewMeetDialog = false
             }
         )
     }
 
     if (showAddSessionDialog) {
-        AddSessionDialog(
+        AddSessionSheet(
             defaultDate = ws.meet.startDateIso,
             onDismiss = { showAddSessionDialog = false },
-            onAdd = { name, date, warmup, start ->
+            onAdd = { name, date, warmup, start, keepOpen ->
                 viewModel.addSession(name, date, warmup, start)
-                showAddSessionDialog = false
+                if (!keepOpen) showAddSessionDialog = false
             }
         )
     }
 
     if (showAddEventDialog) {
-        AddEventDialog(
+        AddEventSheet(
             sessions = ws.sessions,
             defaultSessionId = uiState.selectedSessionId ?: ws.sessions.firstOrNull()?.id ?: "",
             onDismiss = { showAddEventDialog = false },
-            onAdd = { sId, dist, stroke, gender, ageGroup, multiAges, format, finalsCount ->
+            onAdd = { sId, dist, stroke, gender, ageGroup, multiAges, format, finalsCount, keepOpen ->
                 viewModel.addEvent(sId, dist, stroke, gender, ageGroup, multiAges, format, finalsCount)
-                showAddEventDialog = false
+                if (!keepOpen) showAddEventDialog = false
             }
         )
     }
 
     if (showAddClubDialog) {
-        AddClubDialog(
+        AddClubSheet(
             onDismiss = { showAddClubDialog = false },
-            onAdd = { code, name, region, country ->
+            onAdd = { code, name, region, country, keepOpen ->
                 viewModel.addClub(code, name, region, country)
-                showAddClubDialog = false
+                if (!keepOpen) showAddClubDialog = false
             }
         )
     }
 
     if (showAddSwimmerDialog) {
-        AddSwimmerDialog(
+        AddSwimmerSheet(
             clubs = ws.clubs,
+            ageCutoffDateIso = ws.meet.ageCutoffDateIso,
             onDismiss = { showAddSwimmerDialog = false },
-            onAdd = { clubId, first, last, dob, gender, license ->
+            onAdd = { clubId, first, last, dob, gender, license, keepOpen ->
                 viewModel.addSwimmer(clubId, first, last, dob, gender, license)
-                showAddSwimmerDialog = false
+                if (!keepOpen) showAddSwimmerDialog = false
             }
         )
     }
@@ -1002,247 +1023,6 @@ private fun MeetSetupEditorCard(
     }
 }
 
-@Composable
-private fun NewMeetDialog(
-    onDismiss: () -> Unit,
-    onCreate: (String, String, String, CourseType, Int, MeetRuleset) -> Unit
-) {
-    val strings = LocalAppStrings.current
-    var name by remember { mutableStateOf("") }
-    var venue by remember { mutableStateOf("") }
-    var city by remember { mutableStateOf("") }
-    var course by remember { mutableStateOf(CourseType.LCM_50) }
-    var lanes by remember { mutableStateOf(8) }
-    var ruleset by remember { mutableStateOf(MeetRuleset.FINA_AQUATICS) }
-
-    Dialog(onDismissRequest = onDismiss) {
-        GlassCard(elevated = true, accentBorder = AquaCyan) {
-            Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(strings.createNewMeetTitle, color = AquaTextPrimary, style = MaterialTheme.typography.titleLarge)
-                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text(strings.meetNameLabel) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = venue, onValueChange = { venue = it }, label = { Text(strings.venueLabel) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = city, onValueChange = { city = it }, label = { Text(strings.cityLabel) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    CourseType.entries.forEach { c ->
-                        FilterChip(selected = course == c, onClick = { course = c }, label = { Text(strings.courseLabel(c)) })
-                    }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf(6, 8, 10).forEach { lc ->
-                        FilterChip(selected = lanes == lc, onClick = { lanes = lc }, label = { Text("$lc ${strings.lanesLabel}") })
-                    }
-                }
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = onDismiss) { Text(strings.cancel) }
-                    Spacer(Modifier.width(8.dp))
-                    Button(onClick = { onCreate(name, venue, city, course, lanes, ruleset) }) { Text(strings.create) }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun AddSessionDialog(
-    defaultDate: String,
-    onDismiss: () -> Unit,
-    onAdd: (String, String, String, String) -> Unit
-) {
-    val strings = LocalAppStrings.current
-    var name by remember { mutableStateOf("") }
-    var date by remember { mutableStateOf(defaultDate) }
-    var warmup by remember { mutableStateOf("") }
-    var start by remember { mutableStateOf("") }
-
-    Dialog(onDismissRequest = onDismiss) {
-        GlassCard(elevated = true, accentBorder = AquaCyan) {
-            Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(strings.addSessionTitle, color = AquaTextPrimary, style = MaterialTheme.typography.titleLarge)
-                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text(strings.sessionNameLabel) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = date, onValueChange = { date = it }, label = { Text(strings.dateLabel) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = warmup, onValueChange = { warmup = it }, label = { Text(strings.warmUpLabel) }, singleLine = true, modifier = Modifier.weight(1f))
-                    OutlinedTextField(value = start, onValueChange = { start = it }, label = { Text(strings.startTimeLabel) }, singleLine = true, modifier = Modifier.weight(1f))
-                }
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = onDismiss) { Text(strings.cancel) }
-                    Spacer(Modifier.width(8.dp))
-                    Button(
-                        enabled = name.isNotBlank(),
-                        onClick = { onAdd(name.trim(), date.trim(), warmup.trim(), start.trim()) }
-                    ) { Text(strings.addSessionBtn) }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun AddEventDialog(
-    sessions: List<Session>,
-    defaultSessionId: String,
-    onDismiss: () -> Unit,
-    onAdd: (String, Int, Stroke, Gender, String, List<String>, HeatFormat, Int) -> Unit
-) {
-    val strings = LocalAppStrings.current
-    val isAr = strings.language == AppLanguage.ARABIC
-    var sessionId by remember { mutableStateOf(defaultSessionId) }
-    var distance by remember { mutableStateOf(100) }
-    var stroke by remember { mutableStateOf(Stroke.FREESTYLE) }
-    var gender by remember { mutableStateOf(Gender.MEN) }
-    var ageGroup by remember { mutableStateOf("SENIOR") }
-    var format by remember { mutableStateOf(HeatFormat.TIMED_FINALS) }
-    var finalsCount by remember { mutableStateOf(2) }
-
-    Dialog(onDismissRequest = onDismiss) {
-        GlassCard(elevated = true, accentBorder = AquaCyan) {
-            Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(strings.addEventTitle, color = AquaTextPrimary, style = MaterialTheme.typography.titleLarge)
-
-                Text(strings.sessionLabel, color = AquaTextSecondary, style = MaterialTheme.typography.labelMedium)
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(sessions, key = { it.id }) { s ->
-                        FilterChip(
-                            selected = sessionId == s.id,
-                            onClick = { sessionId = s.id },
-                            label = { Text(if (isAr) "ج${s.sessionNumber}" else "S${s.sessionNumber}") }
-                        )
-                    }
-                }
-
-                Text(strings.distanceLabel, color = AquaTextSecondary, style = MaterialTheme.typography.labelMedium)
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(listOf(50, 100, 200, 400, 800, 1500)) { d ->
-                        FilterChip(selected = distance == d, onClick = { distance = d }, label = { Text(if (isAr) "${d}م" else "${d}m") })
-                    }
-                }
-
-                Text(strings.strokeRelayLabel, color = AquaTextSecondary, style = MaterialTheme.typography.labelMedium)
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(Stroke.entries) { st ->
-                        FilterChip(selected = stroke == st, onClick = { stroke = st }, label = { Text(strings.strokeShort(st)) })
-                    }
-                }
-
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Gender.entries.forEach { g ->
-                        FilterChip(selected = gender == g, onClick = { gender = g }, label = { Text(strings.genderLabel(g)) })
-                    }
-                }
-
-                Text(strings.ageGroupLabel, color = AquaTextSecondary, style = MaterialTheme.typography.labelMedium)
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(listOf("10&U", "11-12", "13-14", "15-17", "SENIOR", "MULTI")) { ag ->
-                        FilterChip(selected = ageGroup == ag, onClick = { ageGroup = ag }, label = { Text(ag) })
-                    }
-                }
-
-                Text(strings.heatFormatLabelTitle, color = AquaTextSecondary, style = MaterialTheme.typography.labelMedium)
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    HeatFormat.entries.forEach { hf ->
-                        FilterChip(selected = format == hf, onClick = { format = hf }, label = { Text(strings.heatFormatLabel(hf)) })
-                    }
-                }
-
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = onDismiss) { Text(strings.cancel) }
-                    Spacer(Modifier.width(8.dp))
-                    Button(
-                        onClick = {
-                            val multi = if (ageGroup == "MULTI") listOf("13-14", "15-17", "SENIOR") else emptyList()
-                            onAdd(sessionId, distance, stroke, gender, ageGroup, multi, format, finalsCount)
-                        }
-                    ) { Text(strings.addEventBtn) }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun AddClubDialog(
-    onDismiss: () -> Unit,
-    onAdd: (String, String, String, String) -> Unit
-) {
-    val strings = LocalAppStrings.current
-    var code by remember { mutableStateOf("") }
-    var name by remember { mutableStateOf("") }
-    var region by remember { mutableStateOf("") }
-    var country by remember { mutableStateOf("") }
-
-    Dialog(onDismissRequest = onDismiss) {
-        GlassCard(elevated = true, accentBorder = AquaCyan) {
-            Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(strings.registerClubTitle, color = AquaTextPrimary, style = MaterialTheme.typography.titleLarge)
-                OutlinedTextField(value = code, onValueChange = { code = it }, label = { Text(strings.clubCodeLabel) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text(strings.clubNameLabel) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = region, onValueChange = { region = it }, label = { Text(strings.regionLabel) }, singleLine = true, modifier = Modifier.weight(1f))
-                    OutlinedTextField(value = country, onValueChange = { country = it }, label = { Text(strings.countryLabel) }, singleLine = true, modifier = Modifier.weight(1f))
-                }
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = onDismiss) { Text(strings.cancel) }
-                    Spacer(Modifier.width(8.dp))
-                    Button(
-                        enabled = code.isNotBlank() && name.isNotBlank(),
-                        onClick = { onAdd(code, name, region, country) }
-                    ) { Text(strings.saveClubBtn) }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun AddSwimmerDialog(
-    clubs: List<Club>,
-    onDismiss: () -> Unit,
-    onAdd: (String, String, String, String, Gender, String) -> Unit
-) {
-    val strings = LocalAppStrings.current
-    var clubId by remember { mutableStateOf(clubs.firstOrNull()?.id ?: "") }
-    var first by remember { mutableStateOf("") }
-    var last by remember { mutableStateOf("") }
-    var dob by remember { mutableStateOf("") }
-    var gender by remember { mutableStateOf(Gender.WOMEN) }
-    var license by remember { mutableStateOf("") }
-
-    Dialog(onDismissRequest = onDismiss) {
-        GlassCard(elevated = true, accentBorder = AquaCyan) {
-            Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(strings.registerSwimmerTitle, color = AquaTextPrimary, style = MaterialTheme.typography.titleLarge)
-                if (clubs.isEmpty()) {
-                    Text(strings.noClubsYet, color = AquaTextSecondary, style = MaterialTheme.typography.bodySmall)
-                } else {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(clubs, key = { it.id }) { club ->
-                            FilterChip(selected = clubId == club.id, onClick = { clubId = club.id }, label = { Text(club.code) })
-                        }
-                    }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = first, onValueChange = { first = it }, label = { Text(strings.firstNameLabel) }, singleLine = true, modifier = Modifier.weight(1f))
-                    OutlinedTextField(value = last, onValueChange = { last = it }, label = { Text(strings.lastNameLabel) }, singleLine = true, modifier = Modifier.weight(1f))
-                }
-                OutlinedTextField(value = dob, onValueChange = { dob = it }, label = { Text(strings.birthdateLabel) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(Gender.WOMEN, Gender.MEN).forEach { g ->
-                        FilterChip(selected = gender == g, onClick = { gender = g }, label = { Text(strings.genderLabel(g)) })
-                    }
-                }
-                OutlinedTextField(value = license, onValueChange = { license = it }, label = { Text(strings.licenseIdLabel) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = onDismiss) { Text(strings.cancel) }
-                    Spacer(Modifier.width(8.dp))
-                    Button(
-                        enabled = clubId.isNotBlank() && first.isNotBlank() && last.isNotBlank(),
-                        onClick = { onAdd(clubId, first, last, dob, gender, license) }
-                    ) { Text(strings.registerBtn) }
-                }
-            }
-        }
-    }
-}
 
 @Composable
 private fun AppUpdatesSetupCard(

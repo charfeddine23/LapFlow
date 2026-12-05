@@ -1,10 +1,29 @@
 package com.example.ui.components
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Backspace
@@ -18,7 +37,13 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke as CanvasStroke
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -34,14 +59,31 @@ import com.example.ui.theme.*
 import com.example.util.TimeFormatters
 import kotlin.math.max
 
-import androidx.compose.foundation.Canvas
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.Stroke as CanvasStroke
+/**
+ * Tactile spring press scale modifier for luxury responsive interactions.
+ */
+@Composable
+fun Modifier.luxSpringPress(
+    interactionSource: MutableInteractionSource,
+    pressedScale: Float = 0.968f
+): Modifier {
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed) pressedScale else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "lux_spring_press"
+    )
+    return this.graphicsLayer {
+        scaleX = scale
+        scaleY = scale
+    }
+}
 
 /**
- * Clean light ice-mist backdrop with soft sky-blue top atmospheric wash
+ * Clean light ice-mist backdrop with subtle living sunlit-pool caustic shimmer
  * matching the modern Lap Flow feed UI across phones and tablets.
  */
 @Composable
@@ -49,6 +91,35 @@ fun AuroraGlassBackdrop(
     modifier: Modifier = Modifier,
     content: @Composable BoxScope.() -> Unit
 ) {
+    val infiniteTransition = rememberInfiniteTransition(label = "pool_caustics")
+    val driftX by infiniteTransition.animateFloat(
+        initialValue = 0.74f,
+        targetValue = 0.88f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 8500, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "caustic_x"
+    )
+    val driftY by infiniteTransition.animateFloat(
+        initialValue = 0.10f,
+        targetValue = 0.19f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 7200, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "caustic_y"
+    )
+    val glowAlpha by infiniteTransition.animateFloat(
+        initialValue = 0.065f,
+        targetValue = 0.125f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 5400, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "caustic_alpha"
+    )
+
     Box(
         modifier = modifier
             .background(AquaMidnight)
@@ -58,18 +129,28 @@ fun AuroraGlassBackdrop(
                 drawRect(
                     brush = Brush.verticalGradient(
                         0.0f to GlassNavFill,
-                        0.28f to AquaMidnight,
+                        0.30f to AquaMidnight,
                         1.0f to AquaMidnight
                     )
                 )
                 drawRect(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            AuroraCyanGlow.copy(alpha = 0.08f),
+                            AuroraCyanGlow.copy(alpha = glowAlpha),
                             Color.Transparent
                         ),
-                        center = Offset(w * 0.82f, h * 0.14f),
-                        radius = max(w, h) * 0.5f
+                        center = Offset(w * driftX, h * driftY),
+                        radius = max(w, h) * 0.52f
+                    )
+                )
+                drawRect(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            AuroraTealGlow.copy(alpha = glowAlpha * 0.45f),
+                            Color.Transparent
+                        ),
+                        center = Offset(w * 0.14f, h * (1f - driftY * 1.4f)),
+                        radius = max(w, h) * 0.42f
                     )
                 )
             },
@@ -78,7 +159,7 @@ fun AuroraGlassBackdrop(
 }
 
 /**
- * Crisp pure-white elevated feed card with hairline sky-tinted border.
+ * Crisp pure-white elevated feed card with hairline sky-tinted border and subtle top highlight.
  */
 @Composable
 fun GlassCard(
@@ -93,15 +174,31 @@ fun GlassCard(
         modifier = modifier,
         color = AquaSurface,
         shape = shape,
-        shadowElevation = if (elevated) 3.dp else 1.5.dp,
+        shadowElevation = if (elevated) 4.dp else 1.5.dp,
         border = BorderStroke(1.dp, borderColor)
     ) {
-        Column(content = content)
+        Column(
+            modifier = Modifier.drawBehind {
+                drawLine(
+                    brush = Brush.horizontalGradient(
+                        colors = listOf(
+                            Color.Transparent,
+                            Color.White.copy(alpha = 0.85f),
+                            Color.Transparent
+                        )
+                    ),
+                    start = Offset(size.width * 0.08f, 1.dp.toPx()),
+                    end = Offset(size.width * 0.92f, 1.dp.toPx()),
+                    strokeWidth = 1.dp.toPx()
+                )
+            },
+            content = content
+        )
     }
 }
 
 /**
- * Area sparkline chart matching the clean swim pace / split waveform inside feed cards.
+ * Animated area sparkline chart matching the clean swim pace / split waveform inside feed cards.
  */
 @Composable
 fun LapFlowFeedSparkline(
@@ -113,6 +210,16 @@ fun LapFlowFeedSparkline(
 ) {
     val safeValues = if (values.size >= 2) values else listOf(0f, 0f)
     val dimens = LocalAdaptiveDimens.current
+    var targetReveal by remember(safeValues) { mutableFloatStateOf(0f) }
+    LaunchedEffect(safeValues) {
+        targetReveal = 1f
+    }
+    val revealProgress by animateFloatAsState(
+        targetValue = targetReveal,
+        animationSpec = tween(durationMillis = 680, easing = FastOutSlowInEasing),
+        label = "sparkline_reveal"
+    )
+
     Row(
         modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -164,25 +271,41 @@ fun LapFlowFeedSparkline(
                 close()
             }
 
-            drawPath(
-                path = fillPath,
-                brush = Brush.verticalGradient(
-                    colors = listOf(
-                        Color(0xFF9AC5E3).copy(alpha = 0.42f),
-                        Color(0xFF9AC5E3).copy(alpha = 0.04f)
+            clipRect(right = w * revealProgress.coerceIn(0f, 1f)) {
+                drawPath(
+                    path = fillPath,
+                    brush = Brush.verticalGradient(
+                        colors = listOf(
+                            Color(0xFF9AC5E3).copy(alpha = 0.42f),
+                            Color(0xFF9AC5E3).copy(alpha = 0.04f)
+                        )
                     )
                 )
-            )
 
-            drawPath(
-                path = linePath,
-                color = lineColor,
-                style = CanvasStroke(
-                    width = 2.dp.toPx(),
-                    cap = StrokeCap.Round,
-                    join = StrokeJoin.Round
+                drawPath(
+                    path = linePath,
+                    color = lineColor,
+                    style = CanvasStroke(
+                        width = 2.dp.toPx(),
+                        cap = StrokeCap.Round,
+                        join = StrokeJoin.Round
+                    )
                 )
-            )
+            }
+
+            if (!isFlat && revealProgress > 0.92f) {
+                val endPt = points.last()
+                drawCircle(
+                    color = lineColor.copy(alpha = 0.25f),
+                    radius = 5.dp.toPx(),
+                    center = endPt
+                )
+                drawCircle(
+                    color = lineColor,
+                    radius = 2.6.dp.toPx(),
+                    center = endPt
+                )
+            }
         }
 
         Column(
@@ -216,7 +339,7 @@ fun EventStatusBadge(status: EventStatus, modifier: Modifier = Modifier) {
     val (bg, fg) = when (status) {
         EventStatus.SCHEDULED -> AquaSurfaceHigh.copy(alpha = 0.85f) to AquaTextSecondary
         EventStatus.SEEDING_READY -> AquaBlueContainer.copy(alpha = 0.85f) to AquaElectricBlue
-        EventStatus.IN_PROGRESS -> AquaCyanContainer.copy(alpha = 0.90f) to AquaCyan
+        EventStatus.IN_PROGRESS -> AquaCyanContainer.copy(alpha = 0.92f) to AquaCyan
         EventStatus.OFFICIAL -> AquaEmeraldContainer.copy(alpha = 0.90f) to AquaEmerald
         EventStatus.COMPLETED -> AquaEmeraldContainer.copy(alpha = 0.90f) to AquaEmerald
     }
@@ -226,14 +349,37 @@ fun EventStatusBadge(status: EventStatus, modifier: Modifier = Modifier) {
         shape = RoundedCornerShape(6.dp),
         border = BorderStroke(1.dp, fg.copy(alpha = 0.45f))
     ) {
-        Text(
-            text = strings.eventStatusBadge(status),
-            color = fg,
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Bold,
-            maxLines = 1,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-        )
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            if (status == EventStatus.IN_PROGRESS) {
+                val pulseTransition = rememberInfiniteTransition(label = "live_dot")
+                val dotAlpha by pulseTransition.animateFloat(
+                    initialValue = 1f,
+                    targetValue = 0.35f,
+                    animationSpec = infiniteRepeatable(
+                        animation = tween(850, easing = FastOutSlowInEasing),
+                        repeatMode = RepeatMode.Reverse
+                    ),
+                    label = "live_dot_alpha"
+                )
+                Box(
+                    modifier = Modifier
+                        .size(7.dp)
+                        .clip(CircleShape)
+                        .background(AquaCyan.copy(alpha = dotAlpha))
+                )
+            }
+            Text(
+                text = strings.eventStatusBadge(status),
+                color = fg,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1
+            )
+        }
     }
 }
 
@@ -427,12 +573,21 @@ fun OperationalMetricCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                Text(
-                    text = value,
-                    color = AquaTextPrimary,
-                    style = TabularTimeStyle.copy(fontSize = dimens.metricValueSp, fontWeight = FontWeight.Bold),
-                    maxLines = 1
-                )
+                AnimatedContent(
+                    targetState = value,
+                    transitionSpec = {
+                        (fadeIn(tween(240)) + slideInVertically { it / 2 }) togetherWith
+                            (fadeOut(tween(180)) + slideOutVertically { -it / 2 })
+                    },
+                    label = "kpi_value_roll"
+                ) { animatedVal ->
+                    Text(
+                        text = animatedVal,
+                        color = AquaTextPrimary,
+                        style = TabularTimeStyle.copy(fontSize = dimens.metricValueSp, fontWeight = FontWeight.Bold),
+                        maxLines = 1
+                    )
+                }
                 Text(
                     text = subtitle,
                     color = AquaTextMuted,
@@ -454,6 +609,7 @@ fun SectionHeaderRow(
     actionTestTag: String = "section_action_btn",
     onAction: (() -> Unit)? = null
 ) {
+    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -480,10 +636,16 @@ fun SectionHeaderRow(
             }
         }
         if (onAction != null && actionLabel != null) {
+            val interactionSource = remember { MutableInteractionSource() }
             Spacer(Modifier.width(8.dp))
             FilledTonalButton(
-                onClick = onAction,
+                onClick = {
+                    haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                    onAction()
+                },
+                interactionSource = interactionSource,
                 modifier = Modifier
+                    .luxSpringPress(interactionSource, pressedScale = 0.94f)
                     .minimumInteractiveComponentSize()
                     .testTag(actionTestTag),
                 colors = ButtonDefaults.filledTonalButtonColors(
