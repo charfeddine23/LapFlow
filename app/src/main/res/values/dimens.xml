@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Spacing & Layout (Compact Phone Base) -->
+    <dimen name="space_xs">4dp</dimen>
+    <dimen name="space_sm">8dp</dimen>
+    <dimen name="space_md">12dp</dimen>
+    <dimen name="space_lg">16dp</dimen>
+    <dimen name="space_xl">20dp</dimen>
+    <dimen name="screen_padding">14dp</dimen>
+    <dimen name="card_padding">12dp</dimen>
+    <dimen name="card_radius">14dp</dimen>
+    <dimen name="hero_radius">18dp</dimen>
+    <dimen name="lane_badge_size">34dp</dimen>
+    <dimen name="metric_icon_box">38dp</dimen>
+    <dimen name="keypad_button_height">44dp</dimen>
+
+    <!-- Scalable Typography (sp) -->
+    <dimen name="text_display_sm">24sp</dimen>
+    <dimen name="text_headline_md">20sp</dimen>
+    <dimen name="text_headline_sm">17sp</dimen>
+    <dimen name="text_title_lg">16sp</dimen>
+    <dimen name="text_title_md">14sp</dimen>
+    <dimen name="text_title_sm">13sp</dimen>
+    <dimen name="text_body_lg">14sp</dimen>
+    <dimen name="text_body_md">13sp</dimen>
+    <dimen name="text_body_sm">11.5sp</dimen>
+    <dimen name="text_label_lg">12.5sp</dimen>
+    <dimen name="text_label_md">11sp</dimen>
+    <dimen name="text_label_sm">10sp</dimen>
+    <dimen name="text_metric_value">19sp</dimen>
+    <dimen name="text_time_pill">14sp</dimen>
+    <dimen name="text_time_readout">22sp</dimen>
+</resources>
