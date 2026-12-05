@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "823459945313",
+    "project_id": "lap-flow",
+    "storage_bucket": "lap-flow.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:823459945313:android:019fa61119c6db10df0320",
+        "android_client_info": {
+          "package_name": "com.aistudio.swimmeet.aquadesk"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyASk5OMyaOdelv3bchaIXc0K2ODZWQYYeM"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
